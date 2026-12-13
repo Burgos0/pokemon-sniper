@@ -1,15 +1,15 @@
 {
-  "built_at": "2026-12-12 21:38 UTC",
+  "built_at": "2026-12-13 21:38 UTC",
   "starting_bankroll": 1000.0,
   "live": {
     "started": true,
     "start_date": "2026-11-23",
-    "last_date": "2026-12-12",
-    "days_live": 20,
+    "last_date": "2026-12-13",
+    "days_live": 21,
     "cash": 13.760000000000108,
-    "positions_value": 437.35,
-    "total": 451.1100000000001,
-    "benchmark_total": 913.6484551371411,
+    "positions_value": 437.4200000000001,
+    "total": 451.1800000000002,
+    "benchmark_total": 913.0701838101875,
     "equity": [
       [
         "2026-11-23",
@@ -110,6 +110,11 @@
         "2026-12-12",
         451.11,
         913.65
+      ],
+      [
+        "2026-12-13",
+        451.18,
+        913.07
       ]
     ],
     "open_positions": [
@@ -119,12 +124,12 @@
         "buy_date": "2026-11-23",
         "buy_price": 24.44,
         "last_price": 25.16,
-        "last_price_date": "2026-12-12",
+        "last_price_date": "2026-12-13",
         "rule": "C",
         "card": "Hitmonlee - HGSS25",
         "set_name": "HGSS Promos",
         "change": 0.029459901800327204,
-        "days_held": 19,
+        "days_held": 20,
         "stale": false
       },
       {
@@ -133,12 +138,12 @@
         "buy_date": "2026-11-23",
         "buy_price": 28.99,
         "last_price": 25.29,
-        "last_price_date": "2026-12-12",
+        "last_price_date": "2026-12-13",
         "rule": "C",
         "card": "Holon's Magneton",
         "set_name": "EX Delta Species",
         "change": -0.12763021731631596,
-        "days_held": 19,
+        "days_held": 20,
         "stale": false
       },
       {
@@ -147,12 +152,12 @@
         "buy_date": "2026-11-23",
         "buy_price": 105.0,
         "last_price": 105.0,
-        "last_price_date": "2026-12-12",
+        "last_price_date": "2026-12-13",
         "rule": "C",
         "card": "Buzzwole - SM218 (Prerelease) [Staff]",
         "set_name": "SM Promos",
         "change": 0.0,
-        "days_held": 19,
+        "days_held": 20,
         "stale": false
       },
       {
@@ -161,12 +166,12 @@
         "buy_date": "2026-11-23",
         "buy_price": 47.45,
         "last_price": 42.11,
-        "last_price_date": "2026-12-12",
+        "last_price_date": "2026-12-13",
         "rule": "C",
         "card": "Xerneas EX - 2014 (Michikazu Tsuda)",
         "set_name": "World Championship Decks",
         "change": -0.11253951527924133,
-        "days_held": 19,
+        "days_held": 20,
         "stale": false
       },
       {
@@ -174,13 +179,13 @@
         "printing": "Holofoil",
         "buy_date": "2026-11-23",
         "buy_price": 43.06,
-        "last_price": 44.41,
-        "last_price_date": "2026-12-12",
+        "last_price": 44.48,
+        "last_price_date": "2026-12-13",
         "rule": "C",
         "card": "Mega Absol ex - 180/132",
         "set_name": "ME01: Mega Evolution",
-        "change": 0.03135160241523449,
-        "days_held": 19,
+        "change": 0.03297724105898725,
+        "days_held": 20,
         "stale": false
       },
       {
@@ -189,12 +194,12 @@
         "buy_date": "2026-11-24",
         "buy_price": 28.2,
         "last_price": 27.71,
-        "last_price_date": "2026-12-12",
+        "last_price_date": "2026-12-13",
         "rule": "C",
         "card": "Kabutops",
         "set_name": "EX Power Keepers",
         "change": -0.017375886524822692,
-        "days_held": 18,
+        "days_held": 19,
         "stale": false
       },
       {
@@ -203,12 +208,12 @@
         "buy_date": "2026-11-25",
         "buy_price": 26.62,
         "last_price": 32.52,
-        "last_price_date": "2026-12-12",
+        "last_price_date": "2026-12-13",
         "rule": "C",
         "card": "Magneton (11)",
         "set_name": "Fossil",
         "change": 0.2216378662659655,
-        "days_held": 17,
+        "days_held": 18,
         "stale": false
       },
       {
@@ -217,12 +222,12 @@
         "buy_date": "2026-11-26",
         "buy_price": 103.21,
         "last_price": 96.38,
-        "last_price_date": "2026-12-12",
+        "last_price_date": "2026-12-13",
         "rule": "C",
         "card": "Magnezone LV.X",
         "set_name": "Legends Awakened",
         "change": -0.06617575816296872,
-        "days_held": 16,
+        "days_held": 17,
         "stale": false
       },
       {
@@ -231,12 +236,12 @@
         "buy_date": "2026-11-26",
         "buy_price": 38.77,
         "last_price": 38.77,
-        "last_price_date": "2026-12-12",
+        "last_price_date": "2026-12-13",
         "rule": "C",
         "card": "Shinx",
         "set_name": "Legends Awakened",
         "change": 0.0,
-        "days_held": 16,
+        "days_held": 17,
         "stale": false
       }
     ],
@@ -384,32 +389,21 @@
         "product_id": 117896,
         "printing": "Holofoil",
         "rule": "B",
-        "price": 162.09,
+        "price": 160.33,
         "bought": 0,
         "skip_reason": "insufficient_cash",
-        "detail": "box XY Fates Collide Booster Box +22.5% over 30 days; 3-day median 162.99 > 159.69 7 days earlier",
+        "detail": "box XY Fates Collide Booster Box +22.5% over 30 days; 3-day median 162.09 > 161.43 7 days earlier",
         "card": "Alakazam EX (Secret)",
-        "set_name": "XY - Fates Collide"
-      },
-      {
-        "product_id": 117890,
-        "printing": "Holofoil",
-        "rule": "B",
-        "price": 76.97,
-        "bought": 0,
-        "skip_reason": "insufficient_cash",
-        "detail": "box XY Fates Collide Booster Box +22.5% over 30 days; 3-day median 78.66 > 78.62 7 days earlier",
-        "card": "M Alakazam EX (Full Art)",
         "set_name": "XY - Fates Collide"
       },
       {
         "product_id": 263893,
         "printing": "Holofoil",
         "rule": "B",
-        "price": 63.88,
+        "price": 64.29,
         "bought": 0,
         "skip_reason": "insufficient_cash",
-        "detail": "box Brilliant Stars Booster Box +14.8% over 30 days; 3-day median 63.93 > 61.99 7 days earlier",
+        "detail": "box Brilliant Stars Booster Box +15.0% over 30 days; 3-day median 64.17 > 62.14 7 days earlier",
         "card": "Charizard VSTAR (Secret)",
         "set_name": "SWSH09: Brilliant Stars"
       },
@@ -428,10 +422,10 @@
         "product_id": 197732,
         "printing": "Holofoil",
         "rule": "B",
-        "price": 57.42,
+        "price": 57.08,
         "bought": 0,
         "skip_reason": "insufficient_cash",
-        "detail": "box Hidden Fates Elite Trainer Box +13.3% over 30 days; 3-day median 57.29 > 54.51 7 days earlier",
+        "detail": "box Hidden Fates Elite Trainer Box +14.9% over 30 days; 3-day median 57.29 > 55.10 7 days earlier",
         "card": "Jessie & James (Full Art)",
         "set_name": "Hidden Fates"
       },
@@ -442,7 +436,7 @@
         "price": 52.68,
         "bought": 0,
         "skip_reason": "insufficient_cash",
-        "detail": "box Brilliant Stars Booster Box +14.8% over 30 days; 3-day median 52.68 > 52.01 7 days earlier",
+        "detail": "box Brilliant Stars Booster Box +15.0% over 30 days; 3-day median 52.68 > 52.01 7 days earlier",
         "card": "Arceus V (Alternate Full Art)",
         "set_name": "SWSH09: Brilliant Stars"
       },
@@ -450,23 +444,34 @@
         "product_id": 478103,
         "printing": "Holofoil",
         "rule": "B",
-        "price": 35.96,
+        "price": 35.9,
         "bought": 0,
         "skip_reason": "insufficient_cash",
-        "detail": "box Crown Zenith Elite Trainer Box +11.6% over 30 days; 3-day median 35.97 > 35.80 7 days earlier",
+        "detail": "box Crown Zenith Elite Trainer Box +11.3% over 30 days; 3-day median 35.96 > 35.84 7 days earlier",
         "card": "Pikachu (Secret)",
         "set_name": "SWSH: Crown Zenith"
       },
       {
-        "product_id": 90316,
+        "product_id": 263876,
+        "printing": "Holofoil",
+        "rule": "B",
+        "price": 23.27,
+        "bought": 0,
+        "skip_reason": "insufficient_cash",
+        "detail": "box Brilliant Stars Booster Box +15.0% over 30 days; 3-day median 23.15 > 22.99 7 days earlier",
+        "card": "Pikachu V (Full Art)",
+        "set_name": "SWSH09: Brilliant Stars"
+      },
+      {
+        "product_id": 89313,
         "printing": "Reverse Holofoil",
         "rule": "C",
-        "price": 379.99,
+        "price": 300.0,
         "bought": 0,
         "skip_reason": "over_position_limit",
-        "detail": "flat 14 days near 67.28 (-43.9% vs 60-day high 120.00); +39.2% over 3 days",
-        "card": "Venusaur (68)",
-        "set_name": "Expedition"
+        "detail": "flat 14 days near 143.49 (-39.0% vs 60-day high 235.23); +16.1% over 3 days",
+        "card": "Slowking",
+        "set_name": "Aquapolis"
       },
       {
         "product_id": 88012,
@@ -478,6 +483,17 @@
         "detail": "flat 14 days near 33.59 (-57.6% vs 60-day high 79.30); +136.1% over 3 days",
         "card": "Pichu",
         "set_name": "EX Sandstorm"
+      },
+      {
+        "product_id": 89195,
+        "printing": "Reverse Holofoil",
+        "rule": "C",
+        "price": 200.0,
+        "bought": 0,
+        "skip_reason": "insufficient_cash",
+        "detail": "flat 14 days near 79.99 (-21.3% vs 60-day high 101.63); +27.1% over 3 days",
+        "card": "Shuppet",
+        "set_name": "EX Dragon"
       },
       {
         "product_id": 86125,
@@ -502,37 +518,37 @@
         "set_name": "Aquapolis"
       },
       {
-        "product_id": 88501,
+        "product_id": 85357,
         "printing": "Reverse Holofoil",
         "rule": "C",
-        "price": 180.25,
+        "price": 180.0,
         "bought": 0,
         "skip_reason": "insufficient_cash",
-        "detail": "flat 14 days near 88.50 (-55.7% vs 60-day high 199.99); +39.0% over 3 days",
-        "card": "Raichu (25)",
+        "detail": "flat 14 days near 87.72 (-24.2% vs 60-day high 115.67); +27.1% over 3 days",
+        "card": "Exeggutor",
+        "set_name": "Legendary Collection"
+      },
+      {
+        "product_id": 85744,
+        "printing": "Reverse Holofoil",
+        "rule": "C",
+        "price": 119.99,
+        "bought": 0,
+        "skip_reason": "insufficient_cash",
+        "detail": "flat 14 days near 82.38 (-31.3% vs 60-day high 119.99); +45.7% over 3 days",
+        "card": "Glaceon (5)",
+        "set_name": "Majestic Dawn"
+      },
+      {
+        "product_id": 87840,
+        "printing": "Reverse Holofoil",
+        "rule": "C",
+        "price": 69.86,
+        "bought": 0,
+        "skip_reason": "insufficient_cash",
+        "detail": "flat 14 days near 28.75 (-48.5% vs 60-day high 55.83); +94.2% over 3 days",
+        "card": "Oddish",
         "set_name": "Expedition"
-      },
-      {
-        "product_id": 153319,
-        "printing": "Normal",
-        "rule": "C",
-        "price": 149.99,
-        "bought": 0,
-        "skip_reason": "insufficient_cash",
-        "detail": "flat 14 days near 99.97 (-28.6% vs 60-day high 139.98); +40.0% over 3 days",
-        "card": "Mudkip - 018 (Target Promo)",
-        "set_name": "Nintendo Promos"
-      },
-      {
-        "product_id": 86331,
-        "printing": "Holofoil",
-        "rule": "C",
-        "price": 98.34,
-        "bought": 0,
-        "skip_reason": "insufficient_cash",
-        "detail": "flat 14 days near 43.95 (-35.1% vs 60-day high 67.70); +49.8% over 3 days",
-        "card": "Jirachi",
-        "set_name": "Call of Legends"
       },
       {
         "product_id": 85205,
@@ -557,37 +573,26 @@
         "set_name": "HeartGold SoulSilver"
       },
       {
-        "product_id": 84238,
-        "printing": "Reverse Holofoil",
+        "product_id": 90075,
+        "printing": "Holofoil",
         "rule": "C",
-        "price": 40.0,
+        "price": 44.05,
         "bought": 0,
         "skip_reason": "insufficient_cash",
-        "detail": "flat 14 days near 28.67 (-26.5% vs 60-day high 39.00); +36.0% over 3 days",
-        "card": "Charon's Choice",
-        "set_name": "Rising Rivals"
+        "detail": "flat 14 days near 31.83 (-27.7% vs 60-day high 44.05); +36.5% over 3 days",
+        "card": "Turtwig - DP01",
+        "set_name": "Diamond and Pearl Promos"
       },
       {
-        "product_id": 83480,
+        "product_id": 86302,
         "printing": "Reverse Holofoil",
         "rule": "C",
-        "price": 37.5,
+        "price": 27.81,
         "bought": 0,
         "skip_reason": "insufficient_cash",
-        "detail": "flat 14 days near 29.67 (-20.9% vs 60-day high 37.50); +26.4% over 3 days",
-        "card": "Aggron",
-        "set_name": "Triumphant"
-      },
-      {
-        "product_id": 89548,
-        "printing": "Reverse Holofoil",
-        "rule": "C",
-        "price": 35.91,
-        "bought": 0,
-        "skip_reason": "insufficient_cash",
-        "detail": "flat 14 days near 22.01 (-38.7% vs 60-day high 35.91); +63.2% over 3 days",
-        "card": "Staryu - 084/113",
-        "set_name": "EX Delta Species"
+        "detail": "flat 14 days near 10.69 (-61.6% vs 60-day high 27.81); +160.1% over 3 days",
+        "card": "Ivysaur",
+        "set_name": "Secret Wonders"
       },
       {
         "product_id": 83828,
@@ -619,13 +624,13 @@
     ]
   },
   "health": {
-    "last_fetch_date": "2026-12-12",
+    "last_fetch_date": "2026-12-13",
     "source": "live",
-    "rows_fetched": 45844,
-    "rows_stored": 15182,
+    "rows_fetched": 45830,
+    "rows_stored": 15198,
     "sets": 222,
     "failed_sets": [],
-    "fetched_at": "2026-12-12T21:37:07Z",
+    "fetched_at": "2026-12-13T21:37:28Z",
     "recent_problems": []
   },
   "backtest": {
