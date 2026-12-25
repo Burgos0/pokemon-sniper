@@ -1,21 +1,26 @@
 {
-  "built_at": "2026-12-25 05:12 UTC",
+  "built_at": "2026-12-25 21:38 UTC",
   "starting_bankroll": 1000.0,
   "version": "2.0",
   "live": {
     "started": true,
     "start_date": "2026-12-24",
-    "last_date": "2026-12-24",
-    "days_live": 1,
-    "cash": 598.17,
-    "positions_value": 401.83,
-    "total": 1000.0,
-    "benchmark_total": 995.1463668796345,
+    "last_date": "2026-12-25",
+    "days_live": 2,
+    "cash": 530.42,
+    "positions_value": 468.58,
+    "total": 999.0,
+    "benchmark_total": 996.333767810358,
     "equity": [
       [
         "2026-12-24",
         1000.0,
         995.15
+      ],
+      [
+        "2026-12-25",
+        999.0,
+        996.33
       ]
     ],
     "open_positions": [
@@ -25,12 +30,12 @@
         "buy_date": "2026-12-24",
         "buy_price": 107.85,
         "last_price": 107.85,
-        "last_price_date": "2026-12-24",
+        "last_price_date": "2026-12-25",
         "rule": "B",
         "card": "Muk & Alolan Muk GX (197) (Full Art)",
         "set_name": "SM - Unbroken Bonds",
         "change": 0.0,
-        "days_held": 0,
+        "days_held": 1,
         "stale": false
       },
       {
@@ -39,12 +44,12 @@
         "buy_date": "2026-12-24",
         "buy_price": 126.4,
         "last_price": 126.4,
-        "last_price_date": "2026-12-24",
+        "last_price_date": "2026-12-25",
         "rule": "B",
         "card": "Greninja & Zoroark GX (Secret)",
         "set_name": "SM - Unbroken Bonds",
         "change": 0.0,
-        "days_held": 0,
+        "days_held": 1,
         "stale": false
       },
       {
@@ -52,13 +57,13 @@
         "printing": "Holofoil",
         "buy_date": "2026-12-24",
         "buy_price": 42.38,
-        "last_price": 42.38,
-        "last_price_date": "2026-12-24",
+        "last_price": 42.94,
+        "last_price_date": "2026-12-25",
         "rule": "B",
         "card": "Moltres & Zapdos & Articuno GX (Full Art)",
         "set_name": "Hidden Fates",
-        "change": 0.0,
-        "days_held": 0,
+        "change": 0.01321378008494567,
+        "days_held": 1,
         "stale": false
       },
       {
@@ -66,13 +71,13 @@
         "printing": "Holofoil",
         "buy_date": "2026-12-24",
         "buy_price": 58.31,
-        "last_price": 58.31,
-        "last_price_date": "2026-12-24",
+        "last_price": 58.47,
+        "last_price_date": "2026-12-25",
         "rule": "B",
         "card": "Jessie & James (Full Art)",
         "set_name": "Hidden Fates",
-        "change": 0.0,
-        "days_held": 0,
+        "change": 0.0027439547247469775,
+        "days_held": 1,
         "stale": false
       },
       {
@@ -80,11 +85,25 @@
         "printing": "Holofoil",
         "buy_date": "2026-12-24",
         "buy_price": 66.89,
-        "last_price": 66.89,
-        "last_price_date": "2026-12-24",
+        "last_price": 65.17,
+        "last_price_date": "2026-12-25",
         "rule": "B",
         "card": "Charizard VSTAR (Secret)",
         "set_name": "SWSH09: Brilliant Stars",
+        "change": -0.025713858573777837,
+        "days_held": 1,
+        "stale": false
+      },
+      {
+        "product_id": 642217,
+        "printing": "Holofoil",
+        "buy_date": "2026-12-25",
+        "buy_price": 67.75,
+        "last_price": 67.75,
+        "last_price_date": "2026-12-25",
+        "rule": "B",
+        "card": "Oshawott - 105/086",
+        "set_name": "SV: White Flare",
         "change": 0.0,
         "days_held": 0,
         "stale": false
@@ -93,12 +112,23 @@
     "closed_trades": [],
     "signals": [
       {
+        "product_id": 642217,
+        "printing": "Holofoil",
+        "rule": "B",
+        "price": 67.75,
+        "bought": 1,
+        "skip_reason": null,
+        "detail": "box White Flare Elite Trainer Box +10.3% over 30 days; 3-day median 67.65 > 67.40 7 days earlier",
+        "card": "Oshawott - 105/086",
+        "set_name": "SV: White Flare"
+      },
+      {
         "product_id": 189312,
         "printing": "Holofoil",
         "rule": "B",
         "price": 126.4,
-        "bought": 1,
-        "skip_reason": null,
+        "bought": 0,
+        "skip_reason": "already_held",
         "detail": "box Unbroken Bonds Booster Box +11.7% over 30 days; 3-day median 126.40 > 126.06 7 days earlier",
         "card": "Greninja & Zoroark GX (Secret)",
         "set_name": "SM - Unbroken Bonds"
@@ -108,44 +138,11 @@
         "printing": "Holofoil",
         "rule": "B",
         "price": 107.85,
-        "bought": 1,
-        "skip_reason": null,
-        "detail": "box Unbroken Bonds Booster Box +11.7% over 30 days; 3-day median 107.96 > 107.64 7 days earlier",
+        "bought": 0,
+        "skip_reason": "already_held",
+        "detail": "box Unbroken Bonds Booster Box +11.7% over 30 days; 3-day median 107.85 > 107.64 7 days earlier",
         "card": "Muk & Alolan Muk GX (197) (Full Art)",
         "set_name": "SM - Unbroken Bonds"
-      },
-      {
-        "product_id": 263893,
-        "printing": "Holofoil",
-        "rule": "B",
-        "price": 66.89,
-        "bought": 1,
-        "skip_reason": null,
-        "detail": "box Brilliant Stars Booster Box +15.7% over 30 days; 3-day median 66.68 > 66.66 7 days earlier",
-        "card": "Charizard VSTAR (Secret)",
-        "set_name": "SWSH09: Brilliant Stars"
-      },
-      {
-        "product_id": 197732,
-        "printing": "Holofoil",
-        "rule": "B",
-        "price": 58.31,
-        "bought": 1,
-        "skip_reason": null,
-        "detail": "box Hidden Fates Elite Trainer Box +11.6% over 30 days; 3-day median 57.78 > 57.14 7 days earlier",
-        "card": "Jessie & James (Full Art)",
-        "set_name": "Hidden Fates"
-      },
-      {
-        "product_id": 197726,
-        "printing": "Holofoil",
-        "rule": "B",
-        "price": 42.38,
-        "bought": 1,
-        "skip_reason": null,
-        "detail": "box Hidden Fates Elite Trainer Box +11.6% over 30 days; 3-day median 42.38 > 41.59 7 days earlier",
-        "card": "Moltres & Zapdos & Articuno GX (Full Art)",
-        "set_name": "Hidden Fates"
       },
       {
         "product_id": 188404,
@@ -159,10 +156,43 @@
         "set_name": "SM - Unbroken Bonds"
       },
       {
+        "product_id": 263893,
+        "printing": "Holofoil",
+        "rule": "B",
+        "price": 65.17,
+        "bought": 0,
+        "skip_reason": "already_held",
+        "detail": "box Brilliant Stars Booster Box +15.4% over 30 days; 3-day median 66.68 > 66.66 7 days earlier",
+        "card": "Charizard VSTAR (Secret)",
+        "set_name": "SWSH09: Brilliant Stars"
+      },
+      {
+        "product_id": 197732,
+        "printing": "Holofoil",
+        "rule": "B",
+        "price": 58.47,
+        "bought": 0,
+        "skip_reason": "already_held",
+        "detail": "box Hidden Fates Elite Trainer Box +11.6% over 30 days; 3-day median 58.31 > 57.44 7 days earlier",
+        "card": "Jessie & James (Full Art)",
+        "set_name": "Hidden Fates"
+      },
+      {
+        "product_id": 197726,
+        "printing": "Holofoil",
+        "rule": "B",
+        "price": 42.94,
+        "bought": 0,
+        "skip_reason": "already_held",
+        "detail": "box Hidden Fates Elite Trainer Box +11.6% over 30 days; 3-day median 42.38 > 41.59 7 days earlier",
+        "card": "Moltres & Zapdos & Articuno GX (Full Art)",
+        "set_name": "Hidden Fates"
+      },
+      {
         "product_id": 197688,
         "printing": "Holofoil",
         "rule": "B",
-        "price": 42.23,
+        "price": 42.62,
         "bought": 0,
         "skip_reason": "max_per_set",
         "detail": "box Hidden Fates Elite Trainer Box +11.6% over 30 days; 3-day median 42.23 > 41.85 7 days earlier",
@@ -174,7 +204,7 @@
       {
         "rule": "B",
         "trades": 0,
-        "open": 5,
+        "open": 6,
         "win_rate": null,
         "avg_return": null
       },
@@ -199,13 +229,13 @@
     }
   ],
   "health": {
-    "last_fetch_date": "2026-12-24",
+    "last_fetch_date": "2026-12-25",
     "source": "live",
-    "rows_fetched": 45799,
-    "rows_stored": 15205,
+    "rows_fetched": 45824,
+    "rows_stored": 15220,
     "sets": 222,
     "failed_sets": [],
-    "fetched_at": "2026-12-25T05:10:52Z",
+    "fetched_at": "2026-12-25T21:37:20Z",
     "recent_problems": []
   },
   "backtest": {
