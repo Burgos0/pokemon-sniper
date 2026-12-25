@@ -1,0 +1,66 @@
+name: pokemon sniper deals
+
+# OFF FOR NOW (2026-12-24): the project is TCGplayer paper trading first, eBay
+# later. This only runs when started by hand. To switch the scanner on:
+#   1. add the EBAY_CLIENT_ID and EBAY_CLIENT_SECRET repository secrets
+#   2. set DEALS_ENABLED = True in sniper/config.py
+#   3. restore the schedule below, and the "export deal watchlist" step in
+#      daily.yml (see README, "Deal scanner")
+on:
+  # schedule:
+  #   # Twice an hour, off the busy :00 and :30 marks. GitHub may start late.
+  #   - cron: "7,37 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write   # commit site/deals.json
+
+concurrency:
+  group: pokemon-sniper-deals
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      # The scanner needs only requests: no pandas, no price database.
+      - name: install python packages
+        run: pip install requests
+
+      # Reads listings only. It cannot bid, add to cart or check out.
+      - name: scan for deals
+        env:
+          EBAY_CLIENT_ID: ${{ secrets.EBAY_CLIENT_ID }}
+          EBAY_CLIENT_SECRET: ${{ secrets.EBAY_CLIENT_SECRET }}
+          EBAY_ZIP: ${{ secrets.EBAY_ZIP }}
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+        run: python -m scripts.scan_deals
+
+      - name: commit deals.json
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          if [ ! -f site/deals.json ]; then
+            echo "no deals.json yet"
+            exit 0
+          fi
+          git add site/deals.json
+          if git diff --cached --quiet; then
+            echo "deals.json unchanged"
+            exit 0
+          fi
+          git commit -m "Deals $(date -u +'%F %H:%M')"
+          # The daily job pushes to the same branch; retry if it got there first.
+          for attempt in 1 2 3; do
+            git pull --rebase && git push && exit 0
+            sleep $((attempt * 5))
+          done
+          echo "::error::Could not push deals.json"
+          exit 1

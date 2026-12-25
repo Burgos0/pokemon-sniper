@@ -69,6 +69,14 @@ MIN_PRICE_CHANGES = 2             # market price must move on 2+ separate days (
 MAX_LISTING_TO_MARKET = 2.0       # cheapest listing > 2x market = thin market, price is stale/erratic
 
 # --- Paper trading (milestone 4) -------------------------------------------
+VERSION = "2.0"
+# Each version trades its own account with a fresh bankroll. Older accounts
+# stay in the ledger untouched, so their record is never rewritten.
+LIVE_ACCOUNT = "live_v2"
+# (account, version, why it was retired), oldest first.
+RETIRED_ACCOUNTS = (
+    ("live", "1.0", "Bought cards whose cheapest listing was far from the market price."),
+)
 SNIPER_DB_PATH = "data/sniper.db"      # live ledger
 BACKTEST_DB_PATH = "data/backtest.db"  # backtest ledgers; never the live one
 STARTING_BANKROLL = 1000.00
@@ -96,6 +104,13 @@ UNIVERSE_RECENT_DAYS = 12        # priced on at least...
 UNIVERSE_RECENT_MIN_PRICED = 9   # ...9 of the last 12 days (the owner's rule, not 80%)
 UNIVERSE_CHANGE_DAYS = 30        # market price changed on at least...
 UNIVERSE_MIN_CHANGES = 2         # ...2 days in the last 30
+# v2.0, the clean-market rule: the cheapest listing must sit within 85%..110%
+# of the market price. Far below it, the listings are played copies and the
+# market price is not what a copy costs. Far above it, nothing is for sale at
+# the market price. A card with no listing price is not tradeable.
+# v1 had no such rule: 16 of its 18 live buys broke it, and it lost 54.5%.
+UNIVERSE_LOW_MIN_RATIO = 0.85
+UNIVERSE_LOW_MAX_RATIO = 1.10
 
 # --- Rule B: sealed lead ---------------------------------------------------
 B_BOX_LOOKBACK_DAYS = 30
@@ -119,6 +134,11 @@ C_FLAT_DAYS = 14          # ...stayed within +/-5% of its median for 14 days...
 C_FLAT_BAND = 0.05
 C_RISE_DAYS = 3           # ...then rose >= 5% over the next 3 days
 C_MIN_RISE = 0.05
+# v2.0: ...but not to more than 1.5x the flat price. A bigger jump in 3 days
+# is one odd sale, not a turn: v1 and the filter-only v2 kept buying these
+# (a $71 card "at" $150) and selling them ~48% lower. Same limit the spike
+# check above uses.
+C_MAX_JUMP = SPIKE_LATEST_VS_MEDIAN_MAX
 
 # When signals exceed cash or slots: B, then C, then higher market price.
 # Rule A (floor squeeze) was removed on 2026-11-22: it only "won" by buying at
@@ -126,11 +146,21 @@ C_MIN_RISE = 0.05
 RULE_PRIORITY = ("B", "C")
 
 # --- Exits -----------------------------------------------------------------
-TAKE_PROFIT = 0.40
+# v2.0 sells to make room, not to lock in a profit. Three rules, first to hit:
+#   1. winner rolls over: once up 20%, sell on a 10% fall from its peak
+#   2. loser: sell at -20% (in the backtest, stopped cards kept falling)
+#   3. timer: sell after 60 days, so the slot goes to a fresh signal
+# v1 also sold anything at +40% and held for 90 days. Chosen from a search of
+# 2,275 combinations scored against buy-and-hold in 2024, 2025 and 2026
+# separately and over 20 rolling 12-month windows (see SNIPER_V2 notes). The
+# one finding that held for every year and start date: selling sooner than 90
+# days beats holding longer. Paper only: every sale here is free, and real
+# selling fees would punish this much trading.
+TAKE_PROFIT = None      # None = no fixed take-profit (v1: 0.40)
 TRAIL_ACTIVATE = 0.20   # once the peak is +20% over the buy price...
-TRAIL_DROP = 0.15       # ...sell if the price falls 15% from the peak
+TRAIL_DROP = 0.10       # ...sell if the price falls 10% from the peak (v1: 0.15)
 HARD_STOP = -0.20
-TIME_STOP_DAYS = 90
+TIME_STOP_DAYS = 60     # v1: 90
 
 # --- Benchmark -------------------------------------------------------------
 BENCHMARK_SIZE = 20  # equal-weight, fractional shares, never traded
@@ -147,3 +177,95 @@ SITE_DIR = "site"
 BACKTEST_FROZEN_PATH = "data/backtest_frozen.json"
 REPO_URL = "https://github.com/Burgos0/pokemon-sniper"
 TCGPLAYER_PRODUCT_URL = "https://www.tcgplayer.com/product/{product_id}"
+
+# ===========================================================================
+# Deal scanner (sniper/deals/): real listings priced under market.
+# It never buys anything. It finds listings, explains them, and paper-trades
+# them; a human opens the listing and decides.
+# ===========================================================================
+# Off for now: TCGplayer paper trading first, eBay later. While this is False
+# the dashboard does not build or link the deals page, and the scan workflow
+# has no schedule (see .github/workflows/deals.yml for how to switch it on).
+DEALS_ENABLED = False
+SITE_URL = "https://burgos0.github.io/pokemon-sniper"
+WATCHLIST_FILE = "watchlist.json"   # built daily into the site, fetched by the scanner
+DEALS_STATE_PATH = "site/deals.json"  # scanner state + what the deals page shows
+DEFAULT_BRANCH = "main"
+
+# --- Watchlist: liquid cards only (the thin-card trap is what sank rule C) ---
+WATCH_MIN_PRICE = 25.00
+WATCH_MAX_PRICE = 400.00
+WATCH_WINDOW_DAYS = 30
+WATCH_MIN_PRICED_DAYS = 25    # priced on at least 25 of the last 30 days
+WATCH_MIN_CHANGE_DAYS = 8     # market price moved on 8+ of them (it only moves on sales)
+WATCH_MAX_RANGE = 1.60        # 30-day max / min market price (no spikes)
+# Cheapest TCGplayer listing must sit within 60%..115% of market. Above that,
+# nothing is really for sale at the market price. Far below it, played copies
+# sell for much less than near-mint ones, and an eBay title rarely says which
+# it is, so a "bargain" there is usually just a played copy.
+WATCH_LOW_MIN_RATIO = 0.60
+WATCH_LOW_MAX_RATIO = 1.15
+WATCH_MAX_CARDS = 1500
+# Sibling printings (same product, other finish) are listed so a cheap
+# Reverse Holofoil is never mistaken for an underpriced Holofoil.
+
+# --- eBay Browse API (official search API; application token) ---------------
+EBAY_TOKEN_URL = "https://api.ebay.com/identity/v1/oauth2/token"
+EBAY_SCOPE = "https://api.ebay.com/oauth/api_scope"
+EBAY_SEARCH_URL = "https://api.ebay.com/buy/browse/v1/item_summary/search"
+EBAY_MARKETPLACE = "EBAY_US"
+EBAY_CATEGORY_ID = "183454"   # Collectible Card Games > CCG Individual Cards
+EBAY_QUERY = "pokemon"
+EBAY_CONDITION_IDS = ("4000",)  # trading cards: 4000 = Ungraded, 2750 = Graded
+EBAY_PAGE_SIZE = 200            # API maximum
+EBAY_MAX_PAGES = 5              # newest 1,000 listings per scan at most
+EBAY_FIRST_RUN_PAGES = 1
+# Default quota is 5,000 Browse calls/day. 48 scans x 5 pages = 240.
+EBAY_MIN_FEEDBACK_PCT = 98.0
+EBAY_MIN_FEEDBACK_SCORE = 25
+
+# --- Shopify (Shop MCP catalog search; no API key) ---------------------------
+SHOP_MCP_URL = "https://mcp.shop.com/"
+SHOP_MCP_PROTOCOL = "2026-07-28"
+SHOP_CLIENT_NAME = "pokemon-sniper"
+SHOP_CLIENT_VERSION = "1.0.0"
+SHOP_QUERIES_PER_SCAN = 20     # watchlist cards searched per scan, rotating
+SHOP_RESULTS_PER_QUERY = 10
+SHOP_REQUEST_INTERVAL = 1.0    # seconds between searches
+# Shopify asks that prices shown to a shopper be under 10 minutes old, so the
+# deals page hides a Shopify price once it is older than this.
+SHOP_PRICE_FRESH_MINUTES = 10
+
+# --- Deal maths --------------------------------------------------------------
+DEAL_SELL_FEE_RATE = 0.13      # marketplace + payment fees when you resell
+DEAL_SELL_FIXED_COST = 1.50    # supplies/postage you eat per sale
+DEAL_BUY_TAX_RATE = 0.10       # sales tax added at checkout; 0 with a resale certificate
+DEAL_UNKNOWN_SHIPPING = 5.00   # assumed when a listing does not state shipping
+DEAL_MIN_PROFIT = 5.00         # dollars, after every cost above
+DEAL_MIN_ROI = 0.15            # profit / all-in cost
+# All-in cost under this share of market is more likely the wrong card, a bad
+# copy or a scam than a bargain: shown as "suspicious", never paper-bought.
+DEAL_TOO_CHEAP_RATIO = 0.45
+DEAL_SIBLING_BAND = 0.30       # price within 30% of a cheaper printing = probably that printing
+# A real card shop prices off TCGplayer, so half of market there is not a
+# bargain. First live scan (2026-12-24): every Shopify result under 50% of
+# market was a display case, a proxy, a clone storefront or a foreign card.
+SHOP_TOO_CHEAP_RATIO = 0.65
+# Stores on these country domains ship from abroad and often list non-English cards.
+SHOP_SKIP_TLDS = ("de", "se", "uk", "fr", "es", "it", "nl", "be", "at", "ch", "dk", "no", "fi",
+                  "pl", "pt", "ie", "au", "nz", "jp", "kr", "cn", "hk", "tw", "sg", "ca", "mx",
+                  "br")
+
+# --- State kept in deals.json -------------------------------------------------
+DEALS_KEEP_HOURS = 24          # listings older than this drop off the page
+DEALS_MAX_LISTED = 60
+DEALS_SEEN_MAX = 1500          # listing IDs remembered so nothing alerts twice
+DEALS_HEARTBEAT_HOURS = 6      # rewrite the file at least this often with no news
+
+# --- Paper ledger for deals ---------------------------------------------------
+DEAL_BANKROLL = 1000.00
+DEAL_MAX_OPEN = 15
+DEAL_HOLD_DAYS = 14            # days to receive, list and sell a card
+DEAL_BENCHMARK_SIZE = 20       # buy-and-hold: the 20 priciest watchlist cards
+# Verdict shown on the page: real money is not worth discussing before this.
+DEAL_READY_MIN_CLOSED = 30

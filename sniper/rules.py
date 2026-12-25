@@ -137,6 +137,19 @@ def _quiet(fn, *args, **kwargs):
 
 # --- universe ---------------------------------------------------------------
 
+def clean_market(market, low):
+    """
+    Per card: is the cheapest listing close to the market price?
+
+    Far below, the listings are played copies, so the market price is not what
+    a copy really costs. Far above, nothing is for sale at the market price.
+    Either way the price cannot be trusted, and the card is not tradeable.
+    """
+    with np.errstate(invalid="ignore", divide="ignore"):
+        ratio = np.asarray(low, dtype=float) / np.asarray(market, dtype=float)
+        return (ratio >= config.UNIVERSE_LOW_MIN_RATIO) & (ratio <= config.UNIVERSE_LOW_MAX_RATIO)
+
+
 def universe_mask(panel, ctx):
     """Columns tradeable on panel.as_of (see spec §4 Universe filter)."""
     m = panel.market
@@ -148,6 +161,7 @@ def universe_mask(panel, ctx):
         ctx.release <= as_of - np.timedelta64(config.UNIVERSE_MIN_SET_AGE_DAYS, "D"))
     with np.errstate(invalid="ignore"):
         mask &= (today >= config.UNIVERSE_MIN_PRICE) & (today <= config.UNIVERSE_MAX_PRICE)
+    mask &= clean_market(today, panel.low[-1])
 
     recent = last_rows(m, config.UNIVERSE_RECENT_DAYS)
     if recent is None:
@@ -208,7 +222,10 @@ def rule_b(panel, universe, ctx):
 
 
 def rule_c(panel, universe):
-    """Bottoming: >=20% under the 60-day high, flat +/-5% for 14 days, then +5% in 3 days."""
+    """
+    Bottoming: >=20% under the 60-day high, flat +/-5% for 14 days, then +5% in
+    3 days, but not a jump past C_MAX_JUMP x the flat price (that is one odd sale).
+    """
     m = panel.market
     high_win = last_rows(m, config.C_HIGH_DAYS)
     rise = config.C_RISE_DAYS
@@ -225,7 +242,8 @@ def rule_c(panel, universe):
         base = last_observed(flat)
         fire = (universe & valid(high_win) & valid(flat) & is_flat
                 & (mid <= high * (1 - config.C_MIN_DRAWDOWN))
-                & (m[-1] >= base * (1 + config.C_MIN_RISE)))
+                & (m[-1] >= base * (1 + config.C_MIN_RISE))
+                & (m[-1] <= mid * config.C_MAX_JUMP))
     return [Signal("C", j, *panel.ids[j], float(m[-1, j]),
                    f"flat {config.C_FLAT_DAYS} days near {mid[j]:.2f} "
                    f"({mid[j] / high[j] - 1:+.1%} vs {config.C_HIGH_DAYS}-day high {high[j]:.2f}); "

@@ -1,9 +1,10 @@
 """Run the live paper-trading step for every fetched date not yet traded.
 
-The live ledger is data/sniper.db, account "live". It opens with $1,000 on
-the first date it trades (the latest fetched date at that point); later runs
-catch up on any fetched dates since the last traded one, in order. Backtest
-trades never enter it.
+The live ledger is data/sniper.db, account config.LIVE_ACCOUNT (one account
+per version; older versions' accounts stay in the ledger untouched). It opens
+with $1,000 on the first date it trades (the latest fetched date at that
+point); later runs catch up on any fetched dates since the last traded one, in
+order. Backtest trades never enter it.
 """
 import argparse
 import os
@@ -13,7 +14,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from sniper import config, engine, panel as panel_mod, rules
 
-ACCOUNT = "live"
+ACCOUNT = config.LIVE_ACCOUNT
 # Longest look-back any rule needs, in days.
 LOOKBACK_DAYS = max(config.C_HIGH_DAYS, config.B_BOX_LOOKBACK_DAYS + 1,
                     config.UNIVERSE_CHANGE_DAYS + 1, config.C_FLAT_DAYS + config.C_RISE_DAYS,

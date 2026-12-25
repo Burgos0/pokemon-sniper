@@ -143,7 +143,7 @@ def _price(panel, key, prices):
 def _exit_reason(price, buy, peak, held_days):
     eps = 1e-9  # 140 / 100 - 1 is 0.3999... in floating point
     r = price / buy - 1
-    if r >= config.TAKE_PROFIT - eps:
+    if config.TAKE_PROFIT is not None and r >= config.TAKE_PROFIT - eps:
         return "take_profit", f"{r:+.1%} >= +{config.TAKE_PROFIT:.0%}"
     if r <= config.HARD_STOP + eps:
         return "hard_stop", f"{r:+.1%} <= {config.HARD_STOP:.0%}"

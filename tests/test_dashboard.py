@@ -2,9 +2,10 @@ import json
 import os
 import tempfile
 import unittest
+from unittest import mock
 
 from scripts import build_dashboard as dash
-from sniper import engine
+from sniper import config, engine
 
 BACKTEST = {
     "frozen_on": "2026-11-22",
@@ -54,20 +55,20 @@ class DashboardTests(unittest.TestCase):
 
     def test_live_positions_trades_and_signals_render_escaped(self):
         conn = engine.init_ledger(self.path("ledger.db"))
-        engine.open_account(conn, "live", "2026-11-20")
+        engine.open_account(conn, config.LIVE_ACCOUNT, "2026-11-20")
         with conn:
-            conn.execute("INSERT INTO positions VALUES ('live', 5, 'Holofoil', '2026-11-10', 40, 44, "
+            conn.execute("INSERT INTO positions VALUES ('live_v2', 5, 'Holofoil', '2026-11-10', 40, 44, "
                          "'B', 44, '2026-11-20')")
             conn.execute("INSERT INTO trades (account, date, product_id, printing, card, set_name, "
-                         "side, price, rule, reason) VALUES ('live', '2026-11-10', 5, 'Holofoil', "
+                         "side, price, rule, reason) VALUES ('live_v2', '2026-11-10', 5, 'Holofoil', "
                          "'<b>Pikachu</b>', 'Base', 'buy', 40, 'B', 'x')")
             conn.execute("INSERT INTO trades (account, date, product_id, printing, card, set_name, "
                          "side, price, rule, reason, buy_date, buy_price, return_pct, hold_days) "
-                         "VALUES ('live', '2026-11-20', 6, 'Normal', 'Eevee', 'Base', 'sell', 56, "
+                         "VALUES ('live_v2', '2026-11-20', 6, 'Normal', 'Eevee', 'Base', 'sell', 56, "
                          "'C', 'take_profit: +40%', '2026-11-01', 40, 0.4, 19)")
-            conn.execute("INSERT INTO signals VALUES ('live', '2026-11-20', 7, 'Holofoil', 'B', 30, 0, "
+            conn.execute("INSERT INTO signals VALUES ('live_v2', '2026-11-20', 7, 'Holofoil', 'B', 30, 0, "
                          "'max_per_set', 'box up')")
-            conn.execute("INSERT INTO equity_history VALUES ('live', '2026-11-20', 1, 960, 44, 1004, "
+            conn.execute("INSERT INTO equity_history VALUES ('live_v2', '2026-11-20', 1, 960, 44, 1004, "
                          "1010, 1, 0, 0)")
             conn.execute("UPDATE accounts SET cash = 960, last_date = '2026-11-20'")
         conn.close()
@@ -79,6 +80,59 @@ class DashboardTests(unittest.TestCase):
         self.assertIn("take profit", page)
         self.assertIn("2 already held from this set", page)
         self.assertIn("+10.0%", page)  # 40 -> 44
+
+    def test_deals_page_is_off_by_default(self):
+        page, _ = self.build()
+        self.assertFalse(config.DEALS_ENABLED)
+        self.assertNotIn("deals.html", page)
+        self.assertFalse(os.path.exists(os.path.join(self.path("site"), "deals.html")))
+
+    def test_deals_page_is_built_and_linked_and_never_writes_listing_text_as_html(self):
+        with mock.patch.object(config, "DEALS_ENABLED", True):
+            page, _ = self.build()
+        self.assertIn('href="deals.html"', page)
+        with open(os.path.join(self.path("site"), "deals.html")) as f:
+            deals = f.read()
+        self.assertIn("Paper trading. Nothing is bought automatically.", deals)
+        # Fresh data comes from the repository; the deployed copy is the fallback.
+        self.assertIn('["https://raw.githubusercontent.com/Burgos0/pokemon-sniper/main/'
+                      'site/deals.json", "deals.json"]', deals)
+        self.assertNotIn("__SOURCES__", deals)
+        # Listing titles are attacker-controlled text.
+        self.assertNotIn("innerHTML", deals)
+        self.assertNotIn("document.write", deals)
+        self.assertIn('href="index.html"', deals)
+
+    def test_earlier_version_is_shown_as_it_ended_and_current_version_starts_fresh(self):
+        conn = engine.init_ledger(self.path("sniper.db"))
+        engine.open_account(conn, "live", "2026-11-23")          # version 1.0's account
+        with conn:
+            conn.execute("UPDATE accounts SET cash = 13.76, last_date = '2026-12-23' "
+                         "WHERE account = 'live'")
+            conn.execute("INSERT INTO equity_history VALUES ('live', '2026-12-22', 1, 13.76, 440, "
+                         "453.76, 941, 9, 0, 0)")
+            conn.execute("INSERT INTO equity_history VALUES ('live', '2026-12-23', 1, 13.76, 441.27, "
+                         "455.03, 940.22, 9, 0, 0)")
+        conn.close()
+        page, data = self.build("sniper.db")
+        self.assertEqual(config.LIVE_ACCOUNT, "live_v2")
+        self.assertEqual(data["version"], "2.0")
+        self.assertFalse(data["live"]["started"])                # v2 has not traded yet
+        self.assertEqual(data["live"]["total"], 1000.0)
+        (old,) = data["retired"]
+        self.assertEqual((old["version"], old["start_date"], old["end_date"], old["total"]),
+                         ("1.0", "2026-11-23", "2026-12-23", 455.03))
+        self.assertAlmostEqual(old["return"], -0.54497)
+        self.assertAlmostEqual(old["benchmark_return"], -0.05978)
+        self.assertIn("Version 2.0. Not started yet", page)
+        self.assertIn("Earlier versions", page)
+        self.assertIn("-54.5%", page.replace("\u2212", "-").replace("−", "-"))
+        self.assertIn("within 85% to 110% of its market price", page)
+
+    def test_no_earlier_versions_section_without_an_earlier_account(self):
+        page, data = self.build()
+        self.assertEqual(data["retired"], [])
+        self.assertNotIn("Earlier versions", page)
 
 
 if __name__ == "__main__":

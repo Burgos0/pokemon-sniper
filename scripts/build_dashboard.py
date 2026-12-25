@@ -1,6 +1,6 @@
-"""Build the one-page dashboard: site/index.html and site/dashboard.json.
+"""Build the dashboard: site/index.html, site/dashboard.json and site/deals.html.
 
-Reads the live ledger (data/sniper.db, account "live"), the fetch log in
+Reads the live ledger (data/sniper.db, account config.LIVE_ACCOUNT), the fetch log in
 data/prices.db, and the frozen backtest results. The page is static: its data
 is embedded in index.html, so it opens straight from disk or GitHub Pages.
 A live ledger that does not exist yet is shown as $1,000 in cash, day 0.
@@ -16,7 +16,7 @@ from datetime import date
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from sniper import config
 
-ACCOUNT = "live"
+ACCOUNT = config.LIVE_ACCOUNT
 WINDOW_LABELS = {"full": "Full period", "first_half": "First half", "second_half": "Second half",
                  "2024": "2024", "2025": "2025", "2026": "2026"}
 SKIP_LABELS = {"already_held": "Already held", "max_positions": "10 positions open",
@@ -88,6 +88,28 @@ def load_live(ledger_db):
             "scoreboard": scoreboard}
 
 
+def load_retired(ledger_db):
+    """Final record of each earlier version's account, exactly as it ended."""
+    out = []
+    if not os.path.exists(ledger_db):
+        return out
+    with sqlite3.connect(ledger_db) as conn:
+        for account, version, why in config.RETIRED_ACCOUNTS:
+            try:
+                row = conn.execute(
+                    "SELECT a.start_date, e.date, a.starting_cash, e.total, e.benchmark_total "
+                    "FROM accounts a JOIN equity_history e ON e.account = a.account "
+                    "WHERE a.account = ? ORDER BY e.date DESC LIMIT 1", (account,)).fetchone()
+            except sqlite3.OperationalError:
+                return out
+            if row:
+                start, end, cash, total, bench = row
+                out.append({"version": version, "start_date": start, "end_date": end,
+                            "total": total, "return": total / cash - 1,
+                            "benchmark_return": bench / cash - 1, "why": why})
+    return out
+
+
 def load_names(prices_db, product_ids):
     """Card and set names for signal rows (signals store IDs only)."""
     if not product_ids or not os.path.exists(prices_db):
@@ -129,8 +151,8 @@ def build_payload(ledger_db, prices_db, backtest_path, built_at):
     for s in live["signals"]:
         s["card"], s["set_name"] = names.get(s["product_id"], (None, None))
     return {"built_at": built_at, "starting_bankroll": config.STARTING_BANKROLL,
-            "live": live, "health": load_health(prices_db),
-            "backtest": load_backtest(backtest_path)}
+            "version": config.VERSION, "live": live, "retired": load_retired(ledger_db),
+            "health": load_health(prices_db), "backtest": load_backtest(backtest_path)}
 
 
 # --- rendering --------------------------------------------------------------
@@ -176,8 +198,21 @@ def render_live(p):
     start = p["starting_bankroll"]
     ret = live["total"] / start - 1
     bench = live["benchmark_total"] / start - 1
-    status = (f"Live since {esc(live['start_date'])}" if live["started"]
-              else "Not started yet: the live ledger begins at $1,000 on the first trading day.")
+    deals_link = ('\n  <p class="status"><a href="deals.html">Real listings under market right '
+                  'now: Deals page</a></p>' if config.DEALS_ENABLED else "")
+    version = esc(p.get("version", config.VERSION))
+    status = (f"Version {version}. Live since {esc(live['start_date'])}" if live["started"]
+              else f"Version {version}. Not started yet: the live ledger begins at $1,000 on "
+                   "the first trading day.")
+    retired_rows = [[esc(r["version"]), f"{esc(r['start_date'])} – {esc(r['end_date'])}",
+                     money(r["total"]), f'<span{tone(r["return"])}>{pct(r["return"])}</span>',
+                     f'<span{tone(r["benchmark_return"])}>{pct(r["benchmark_return"])}</span>',
+                     esc(r["why"])] for r in p.get("retired") or []]
+    retired = (f"""<section><h2>Earlier versions</h2>{table(
+        ["Version", "Dates", "Final value", "Return", "Benchmark", "Why it was retired"],
+        retired_rows, "", numeric=(2, 3, 4))}
+<p class="hint">Each version trades its own $1,000. An earlier version's record is kept as it ended and never rewritten.</p></section>"""
+               if retired_rows else "")
     stats = [("Total value", money(live["total"]), ""), ("Cash", money(live["cash"]), ""),
              ("Total return", pct(ret), tone(ret)), ("Benchmark return", pct(bench), tone(bench)),
              ("Days live", str(live["days_live"]), ""),
@@ -228,7 +263,7 @@ def render_live(p):
   <h1>Pokémon Sniper</h1>
   <p class="tagline">A bot trading Pokémon cards with $1,000 of pretend money on real daily prices, tracked against simply holding.</p>
   <p class="badge">Paper trading. Returns before fees.</p>
-  <p class="status">{status}</p>
+  <p class="status">{status}</p>{deals_link}
   <div class="stats">{header}</div>
 </header>
 <section><h2>Equity curve</h2><p class="hint">Bot vs equal-weight benchmark of the 20 most expensive tradeable cards, both from $1,000.</p>{chart}</section>
@@ -244,7 +279,8 @@ def render_live(p):
 <section><h2>Rule scoreboard</h2>{table(
         ["Rule", "Closed trades", "Open", "Win rate", "Avg return"], score_rows, "",
         numeric=(1, 2, 3, 4))}
-<p class="hint">B = sealed lead (set's box up 10%+ in 30 days); C = bottoming (flat after a 20%+ drop, then turning up).</p></section>
+<p class="hint">B = sealed lead (set's box up 10%+ in 30 days); C = bottoming (flat after a 20%+ drop, then turning up). Since version 2.0 a card is only tradeable while its cheapest listing is within {config.UNIVERSE_LOW_MIN_RATIO:.0%} to {config.UNIVERSE_LOW_MAX_RATIO:.0%} of its market price.</p></section>
+{retired}
 <section><h2>Data health</h2>{health}</section>
 """
 
@@ -378,6 +414,261 @@ def render_html(payload):
 """
 
 
+# --- deals page ---------------------------------------------------------------
+# A second static page. Its data (site/deals.json) changes many times a day,
+# far more often than this site is deployed, so the page loads the file from
+# the repository first and falls back to the copy deployed beside it. Every
+# value from a listing is written with textContent, never as HTML.
+
+DEALS_CSS = """
+.deal{border:1px solid var(--line);border-radius:12px;padding:12px;margin:0 0 12px;display:grid;
+grid-template-columns:84px 1fr;gap:12px}
+.deal.noimg{grid-template-columns:1fr}
+.deal img{width:84px;height:116px;object-fit:cover;border-radius:8px;background:var(--tag)}
+.deal h3{margin:0;font-size:1.05rem}
+.sub{color:var(--muted);font-size:.85rem;margin:2px 0 8px;overflow-wrap:anywhere}
+.nums{display:grid;grid-template-columns:repeat(auto-fit,minmax(88px,1fr));gap:8px;margin:0 0 8px}
+.nums>div{border:1px solid var(--line);border-radius:8px;padding:6px 8px}
+.nums .label{font-size:.72rem}.nums .value{font-size:1.05rem}
+.why{margin:0 0 8px;font-size:.92rem}
+.flag{margin:0 0 6px;font-size:.85rem;color:var(--down)}
+.go{display:block;text-align:center;padding:12px;border-radius:10px;background:var(--accent);
+color:#fff;font-weight:650;text-decoration:none;font-size:1rem}
+.meta{color:var(--muted);font-size:.75rem;margin:8px 0 0;overflow-wrap:anywhere}
+.verdict{margin:12px 0 0;padding:10px 12px;border-radius:10px;background:var(--tag);font-weight:600}
+details summary{cursor:pointer;color:var(--muted);margin:0 0 10px}
+"""
+
+DEALS_JS = r"""
+(function(){
+  var SOURCES = __SOURCES__;
+  function $(id){ return document.getElementById(id); }
+  function el(tag, cls, text){
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined && text !== null) e.textContent = text;
+    return e;
+  }
+  function money(x){
+    if (x === null || x === undefined) return '\u2013';
+    return '$' + Number(x).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+  }
+  function signed(x){ return (x >= 0 ? '+' : '\u2212') + money(Math.abs(x)); }
+  function pct(x, digits){
+    if (x === null || x === undefined) return '\u2013';
+    return (x >= 0 ? '+' : '\u2212') + Math.abs(x * 100).toFixed(digits === undefined ? 1 : digits) + '%';
+  }
+  function https(url){ return (typeof url === 'string' && url.indexOf('https://') === 0) ? url : null; }
+  function when(iso){
+    if (!iso) return 'never';
+    var d = new Date(iso);
+    if (isNaN(d)) return iso;
+    var mins = Math.round((Date.now() - d.getTime()) / 60000);
+    var rel = mins < 1 ? 'just now' : mins < 60 ? mins + ' min ago'
+      : mins < 1440 ? Math.round(mins / 60) + ' h ago' : Math.round(mins / 1440) + ' d ago';
+    return d.toLocaleString([], {month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'}) + ' (' + rel + ')';
+  }
+  function stat(label, value, tone){
+    var box = el('div', 'stat');
+    box.appendChild(el('div', 'label', label));
+    box.appendChild(el('div', 'value' + (tone ? ' ' + tone : ''), value));
+    return box;
+  }
+  function tone(x){ return x > 0 ? 'up' : x < 0 ? 'down' : ''; }
+  function num(label, value, cls){
+    var box = el('div');
+    box.appendChild(el('div', 'label', label));
+    box.appendChild(el('div', 'value' + (cls ? ' ' + cls : ''), value));
+    return box;
+  }
+  function table(headers, rows, empty, numeric){
+    if (!rows.length) return el('p', 'empty', empty);
+    var wrap = el('div', 'scroll'), t = el('table'), head = el('tr');
+    headers.forEach(function(h, i){
+      head.appendChild(el('th', numeric.indexOf(i) >= 0 ? 'num' : '', h));
+    });
+    var thead = el('thead'); thead.appendChild(head); t.appendChild(thead);
+    var body = el('tbody');
+    rows.forEach(function(r){
+      var tr = el('tr');
+      r.forEach(function(c, i){
+        var td = el('td', numeric.indexOf(i) >= 0 ? 'num' : '');
+        if (c && c.nodeType) td.appendChild(c); else td.textContent = c;
+        tr.appendChild(td);
+      });
+      body.appendChild(tr);
+    });
+    t.appendChild(body); wrap.appendChild(t);
+    return wrap;
+  }
+  function link(url, text){
+    var u = https(url);
+    if (!u) return el('span', '', text);
+    var a = el('a', '', text);
+    a.href = u; a.target = '_blank'; a.rel = 'noopener noreferrer';
+    return a;
+  }
+
+  function dealCard(d, freshMinutes){
+    var img = d.source === 'ebay' ? https(d.image) : null;
+    var card = el('article', 'deal' + (img ? '' : ' noimg'));
+    if (img){
+      var pic = el('img'); pic.src = img; pic.alt = ''; pic.loading = 'lazy';
+      pic.referrerPolicy = 'no-referrer';
+      card.appendChild(pic);
+    }
+    var body = el('div');
+    body.appendChild(el('h3', '', d.card.name));
+    body.appendChild(el('p', 'sub', [d.card.set, d.card.printing, '#' + d.card.number].join(' \u00b7 ')));
+    var ageMin = (Date.now() - new Date(d.found_at).getTime()) / 60000;
+    var stale = d.source === 'shopify' && !(ageMin <= freshMinutes);
+    if (stale){
+      body.appendChild(el('p', 'why', 'Found under market at a Shopify store ' + when(d.found_at) +
+        '. Shopify prices are only shown while under ' + freshMinutes +
+        ' minutes old: open the listing for the current price.'));
+    } else {
+      var nums = el('div', 'nums');
+      nums.appendChild(num('All-in', money(d.cost)));
+      nums.appendChild(num('Market', money(d.market)));
+      nums.appendChild(num('Profit', signed(d.profit), tone(d.profit)));
+      nums.appendChild(num('Return', pct(d.roi, 0), tone(d.roi)));
+      body.appendChild(nums);
+      body.appendChild(el('p', 'why', d.reasoning));
+    }
+    if (!stale) (d.flags || []).forEach(function(f){ body.appendChild(el('p', 'flag', f)); });
+    body.appendChild(el('p', 'sub', 'Listing title: ' + d.title));
+    var url = https(d.url);
+    if (url){
+      var where = d.source === 'ebay' ? 'eBay' : (d.store || 'the store');
+      var go = el('a', 'go', 'Open on ' + where);
+      go.href = url; go.target = '_blank'; go.rel = 'noopener noreferrer';
+      body.appendChild(go);
+    }
+    body.appendChild(el('p', 'meta', 'Found ' + when(d.found_at) + ' \u00b7 paper: ' +
+      (d.paper || 'n/a') + ' \u00b7 ID ' + d.id));
+    card.appendChild(body);
+    return card;
+  }
+
+  function render(data){
+    var s = data.summary || {}, scan = data.scan || {}, a = data.assumptions || {};
+    var ledger = data.ledger || {positions: [], closed: []};
+    var stats = $('stats'); stats.textContent = '';
+    stats.appendChild(stat('Paper value', money(s.total), tone(s.return)));
+    stats.appendChild(stat('Paper return', pct(s.return), tone(s.return)));
+    stats.appendChild(stat('Buy-and-hold', pct(s.benchmark_return), tone(s.benchmark_return)));
+    stats.appendChild(stat('Closed trades', (s.closed || 0) + ' (' + (s.wins || 0) + ' won)'));
+    stats.appendChild(stat('Open copies', String(s.open || 0)));
+    stats.appendChild(stat('Voided', String(s.voided || 0)));
+    $('verdict').textContent = s.verdict || 'No scan has run yet.';
+
+    var health = $('health'); health.textContent = '';
+    [['eBay', (scan.ebay || {}).status], ['Shopify stores', (scan.shopify || {}).status],
+     ['Watchlist', (scan.watchlist_cards || 0) + ' cards, prices as of ' + (scan.watchlist_as_of || '\u2013')],
+     ['Last saved', when(data.updated_at)]].forEach(function(row){
+      health.appendChild(el('dt', '', row[0]));
+      health.appendChild(el('dd', '', row[1] || '\u2013'));
+    });
+
+    var fresh = a.shop_price_fresh_minutes || 10;
+    var good = (data.deals || []).filter(function(d){ return d.status === 'deal'; });
+    var odd = (data.deals || []).filter(function(d){ return d.status !== 'deal'; });
+    var list = $('deals'); list.textContent = '';
+    if (!good.length) list.appendChild(el('p', 'empty', 'No deals in the last 24 hours.'));
+    good.forEach(function(d){ list.appendChild(dealCard(d, fresh)); });
+    var oddBox = $('odd'); oddBox.textContent = '';
+    if (odd.length){
+      var det = el('details');
+      det.appendChild(el('summary', '', odd.length + ' too good to be true (not paper-bought)'));
+      odd.forEach(function(d){ det.appendChild(dealCard(d, fresh)); });
+      oddBox.appendChild(det);
+    }
+
+    var open = (ledger.positions || []).map(function(p){
+      var now = p.last_market * (1 - (a.sell_fee_rate || 0)) - (a.sell_fixed_cost || 0);
+      var span = el('span', tone(now - p.cost), signed(now - p.cost));
+      return [link(p.url, p.name), p.set, p.printing, (p.bought_at || '').slice(0, 10),
+              money(p.cost), money(p.last_market), span];
+    });
+    var openBox = $('open'); openBox.textContent = '';
+    openBox.appendChild(table(['Card', 'Set', 'Printing', 'Bought', 'All-in cost', 'Market now',
+      'If sold now'], open, 'No open paper positions.', [4, 5, 6]));
+
+    var closed = (ledger.closed || []).slice().reverse().map(function(t){
+      return [link(t.url, t.name), t.set, (t.bought_at || '').slice(0, 10),
+              (t.sold_at || '').slice(0, 10), money(t.cost), money(t.proceeds),
+              el('span', tone(t.profit), signed(t.profit)),
+              el('span', tone(t.return_pct), pct(t.return_pct))];
+    });
+    var closedBox = $('closed'); closedBox.textContent = '';
+    closedBox.appendChild(table(['Card', 'Set', 'Bought', 'Sold', 'All-in cost', 'Kept after fees',
+      'Profit', 'Return'], closed, 'No closed paper trades yet.', [4, 5, 6, 7]));
+
+    $('rules').textContent = 'A deal must clear ' + money(a.min_profit) + ' and ' +
+      Math.round((a.min_roi || 0) * 100) + '% after ' + Math.round((a.sell_fee_rate || 0) * 100) +
+      '% selling fees, ' + money(a.sell_fixed_cost) + ' per sale, and ' +
+      Math.round((a.buy_tax_rate || 0) * 100) + '% sales tax on the buy. Paper copies are sold ' +
+      (a.hold_days || 0) + ' days later at that day\u2019s market price.';
+  }
+
+  function load(i){
+    if (i >= SOURCES.length){
+      $('verdict').textContent = 'No scan results yet. They appear after the first scan saves.';
+      return;
+    }
+    fetch(SOURCES[i], {cache: 'no-store'})
+      .then(function(r){ if (!r.ok) throw new Error('missing'); return r.json(); })
+      .then(render)
+      .catch(function(){ load(i + 1); });
+  }
+  load(0);
+})();
+"""
+
+
+def deals_sources():
+    raw = config.REPO_URL.replace("https://github.com/", "https://raw.githubusercontent.com/")
+    return [f"{raw}/{config.DEFAULT_BRANCH}/{config.DEALS_STATE_PATH}",
+            os.path.basename(config.DEALS_STATE_PATH)]
+
+
+def render_deals_html(built_at):
+    script = DEALS_JS.replace("__SOURCES__", json.dumps(deals_sources()))
+    return f"""<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pokémon Sniper: deals</title>
+<meta name="description" content="Pokémon cards listed under market right now, with the maths. Paper trading; nothing is bought automatically.">
+<style>{CSS}{DEALS_CSS}</style>
+</head>
+<body>
+<main>
+<header class="top">
+  <h1>Deals under market</h1>
+  <p class="tagline">Real eBay and Shopify listings priced below TCGplayer market after fees. You open the listing and decide; the bot only keeps score with pretend money.</p>
+  <p class="badge">Paper trading. Nothing is bought automatically.</p>
+  <p class="status"><a href="index.html">Back to the trading bot</a></p>
+  <div class="stats" id="stats"></div>
+  <p class="verdict" id="verdict">Loading…</p>
+</header>
+<section><h2>Deals from the last 24 hours</h2>
+<p class="hint">Newest scan first. Listings go fast: a link may already be sold.</p>
+<div id="deals"></div><div id="odd"></div></section>
+<section><h2>Paper positions</h2><div id="open"></div></section>
+<section><h2>Closed paper trades</h2><div id="closed"></div>
+<p class="hint" id="rules"></p>
+<p class="hint">Paper results assume every alert was the right card in near-mint shape and that you got there first. To strike one that was not real, add its ID to data/deal_voids.txt.</p></section>
+<section><h2>Scanner health</h2><dl class="health" id="health"></dl></section>
+<footer>Page built {esc(built_at)} · Market prices from TCGCSV (TCGplayer) · Listings from eBay's Browse API and Shopify's catalog search · <a href="{esc(config.REPO_URL)}">Source on GitHub</a></footer>
+</main>
+<script>{script}</script>
+</body>
+</html>
+"""
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--ledger-db", default=config.SNIPER_DB_PATH)
@@ -393,6 +684,9 @@ def main(argv=None):
         json.dump(payload, f, indent=2, default=str)
     with open(os.path.join(args.out, "index.html"), "w") as f:
         f.write(render_html(payload))
+    if config.DEALS_ENABLED:
+        with open(os.path.join(args.out, "deals.html"), "w") as f:
+            f.write(render_deals_html(payload["built_at"]))
     print(f"Wrote {args.out}/index.html and {args.out}/dashboard.json "
           f"(live started: {payload['live']['started']})")
     return 0

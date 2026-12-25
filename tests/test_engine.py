@@ -3,6 +3,7 @@ import shutil
 import sqlite3
 import tempfile
 import unittest
+from unittest import mock
 
 import numpy as np
 
@@ -33,6 +34,13 @@ class World:
                 continue
             low = lows[i] if lows else m * 0.9
             self.prices[(rules.shift(start, i), pid, printing)] = (low, m)
+
+    def series_ratio(self, pid, start, markets, ratio, today_ratio="same"):
+        """Cheapest listing at `ratio` x market every day; the last day may differ (None = no listing)."""
+        last = ratio if today_ratio == "same" else today_ratio
+        lows = [None if r is None else m * r
+                for m, r in zip(markets, [ratio] * (len(markets) - 1) + [last])]
+        self.series(pid, start, markets, lows)
 
     def save(self):
         conn = db.init_db(self.path)
@@ -126,6 +134,32 @@ class UniverseTests(EngineTestBase):
         self.world.save()
         self.assertEqual(self.universe_ids(rules.shift(START, 39)), {1, 7, 8})
 
+    def test_clean_market_rule_needs_the_cheapest_listing_near_market(self):
+        # v2.0. v1 bought cards like these and lost 54.5% in 31 days.
+        cases = {1: 0.90,    # ok
+                 2: 0.86,    # ok, just inside
+                 3: 1.09,    # ok, just inside
+                 4: 0.84,    # out: listings are played copies
+                 5: 0.40,    # out: flooded with played copies
+                 6: 1.12,    # out: nothing for sale at market
+                 7: 3.00}    # out: one fantasy listing (v1 paid $199.99 for a $65 card)
+        for pid, ratio in cases.items():
+            self.world.product(pid)
+            self.world.series_ratio(pid, START, wiggle(50, 40), ratio)
+        self.world.product(8)        # out: no listing price today
+        self.world.series_ratio(8, START, wiggle(50, 40), 0.9, today_ratio=None)
+        self.world.product(9)        # out today, even though it was fine every day before
+        self.world.series_ratio(9, START, wiggle(50, 40), 0.9, today_ratio=0.5)
+        self.world.product(10)       # in today: only today's listing counts
+        self.world.series_ratio(10, START, wiggle(50, 40), 0.5, today_ratio=0.9)
+        self.world.save()
+        self.assertEqual(self.universe_ids(rules.shift(START, 39)), {1, 2, 3, 10})
+
+    def test_clean_market_handles_missing_and_zero_prices(self):
+        got = rules.clean_market(np.array([100.0, 100.0, 100.0, np.nan, 0.0, 100.0]),
+                                 np.array([95.0, 50.0, 150.0, 95.0, 95.0, np.nan]))
+        self.assertEqual(got.tolist(), [True, False, False, False, False, False])
+
     def test_window_needs_80_percent_coverage(self):
         self.assertEqual(rules.required_days(30), 24)
         self.assertEqual(rules.required_days(60), 48)
@@ -172,8 +206,18 @@ class RuleTests(EngineTestBase):
         self.world.series(1, rules.shift(START, 13), markets)  # 60-day window covers 47 of 60 days
         self.world.product(2)
         self.world.series(2, START, [100.0] * 43 + wiggle(70, 14) + [72.0, 73.0, 75.0])
+        # Same bottoming pattern, but the only listing asks 3x the market price.
+        self.world.product(3)
+        self.world.series_ratio(3, START, [100.0] * 43 + wiggle(70, 14) + [72.0, 73.0, 75.0], 3.0)
+        # Same flat stretch, then one sale at more than double: a spike, not a turn.
+        # (v1 bought a $71 card "at" $150 this way and sold it 48% lower.)
+        self.world.product(4)
+        self.world.series(4, START, [100.0] * 43 + wiggle(70, 14) + [70.0, 70.0, 150.0])
+        # A 45% rise is inside the 1.5x limit and still counts.
+        self.world.product(5)
+        self.world.series(5, START, [100.0] * 43 + wiggle(70, 14) + [72.0, 90.0, 102.0])
         self.world.save()
-        self.assertEqual(self.signals_on(rules.shift(START, 59)), [("C", 2)])
+        self.assertEqual(sorted(self.signals_on(rules.shift(START, 59))), [("C", 2), ("C", 5)])
 
 
 class StepTests(EngineTestBase):
@@ -213,8 +257,9 @@ class StepTests(EngineTestBase):
         self.world.product(1)
         self.world.product(2)
         # Card 1: cheapest listing 10% above market on the buy day. Card 2: below.
-        self.world.series(1, START, wiggle(50, 40) + [80.0], [45.0] * 39 + [55.0, 85.0])
-        self.world.series(2, START, wiggle(40, 40) + [60.0], [36.0] * 40 + [61.0])
+        # Both fall past the hard stop the next day; each listing then asks more than market.
+        self.world.series(1, START, wiggle(50, 40) + [40.0], [45.0] * 39 + [55.0, 43.0])
+        self.world.series(2, START, wiggle(40, 40) + [30.0], [36.0] * 40 + [31.0])
         self.world.save()
         conn = self.step([1, 2], last=rules.shift(START, 40))
         trades = conn.execute("SELECT date, product_id, side, price FROM trades "
@@ -226,7 +271,7 @@ class StepTests(EngineTestBase):
                     "product_id = ?", (day, pid)).fetchone()
                 self.assertEqual(price, max(market, low) if side == "buy" else market)
         self.assertEqual([(p, s, price) for _, p, s, price in trades],
-                         [(1, "buy", 55.0), (2, "buy", 40.4), (1, "sell", 80.0), (2, "sell", 60.0)])
+                         [(1, "buy", 55.0), (2, "buy", 40.4), (1, "sell", 40.0), (2, "sell", 30.0)])
 
     def test_cash_never_negative(self):
         self.cards({**{p: 190 + p / 10 for p in range(1, 6)},     # ~$955 of cards
@@ -317,13 +362,22 @@ class StepTests(EngineTestBase):
 
 class ExitTests(unittest.TestCase):
     def test_exit_rules(self):
-        self.assertEqual(engine._exit_reason(140, 100, 140, 5)[0], "take_profit")
+        # v2.0: winner rolls over, loser, or timer. No fixed take-profit.
+        self.assertEqual((config.TAKE_PROFIT, config.TRAIL_ACTIVATE, config.TRAIL_DROP,
+                          config.HARD_STOP, config.TIME_STOP_DAYS), (None, 0.20, 0.10, -0.20, 60))
+        self.assertIsNone(engine._exit_reason(140, 100, 140, 5)[0])   # up 40%: a winner is kept
+        self.assertIsNone(engine._exit_reason(300, 100, 300, 5)[0])   # ...however far it runs
         self.assertEqual(engine._exit_reason(80, 100, 100, 5)[0], "hard_stop")
-        self.assertEqual(engine._exit_reason(110, 100, 130, 5)[0], "trailing_stop")  # 130*0.85=110.5
-        self.assertIsNone(engine._exit_reason(112, 100, 130, 5)[0])
+        self.assertEqual(engine._exit_reason(117, 100, 130, 5)[0], "trailing_stop")  # 130*0.90=117
+        self.assertIsNone(engine._exit_reason(118, 100, 130, 5)[0])
         self.assertIsNone(engine._exit_reason(100, 100, 119, 5)[0])  # trail not active below +20%
-        self.assertEqual(engine._exit_reason(101, 100, 105, 90)[0], "time_stop")
-        self.assertIsNone(engine._exit_reason(101, 100, 105, 89)[0])
+        self.assertEqual(engine._exit_reason(101, 100, 105, 60)[0], "time_stop")
+        self.assertIsNone(engine._exit_reason(101, 100, 105, 59)[0])
+
+    def test_a_fixed_take_profit_still_works_when_set(self):
+        with mock.patch.object(config, "TAKE_PROFIT", 0.40):
+            self.assertEqual(engine._exit_reason(140, 100, 140, 5)[0], "take_profit")
+            self.assertIsNone(engine._exit_reason(139, 100, 139, 5)[0])
 
 
 class BenchmarkTests(EngineTestBase):
@@ -347,13 +401,22 @@ class BenchmarkTests(EngineTestBase):
         for pid in range(1, 21):
             self.world.product(pid)
             markets = wiggle(50, 40)
-            self.world.series(pid, START, markets, [m * (1.25 if pid == 1 else 0.9) for m in markets])
+            self.world.series(pid, START, markets, [m * (1.05 if pid == 1 else 0.9) for m in markets])
         self.world.save()
         conn = self.replay(rules.shift(START, 39), rules.shift(START, 39))
         entry, shares = conn.execute("SELECT entry_price, shares FROM benchmark_holdings "
                                      "WHERE product_id = 1").fetchone()
-        self.assertAlmostEqual(entry, 50.5 * 1.25)
+        self.assertAlmostEqual(entry, 50.5 * 1.05)
         self.assertAlmostEqual(shares, 50 / entry)
+
+    def test_benchmark_skips_cards_without_a_clean_market(self):
+        for pid in range(1, 22):
+            self.world.product(pid)
+            self.world.series_ratio(pid, START, wiggle(50 + pid, 40), 1.25 if pid == 21 else 0.9)
+        self.world.save()
+        conn = self.replay(rules.shift(START, 39), rules.shift(START, 39))
+        held = {p for (p,) in conn.execute("SELECT product_id FROM benchmark_holdings")}
+        self.assertEqual(held, set(range(1, 21)))   # 21 is the priciest, but its ask is 25% over
 
 
 class BacktestWindowTests(unittest.TestCase):
