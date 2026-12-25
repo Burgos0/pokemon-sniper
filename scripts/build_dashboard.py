@@ -19,9 +19,6 @@ from sniper import config
 ACCOUNT = config.LIVE_ACCOUNT
 WINDOW_LABELS = {"full": "Full period", "first_half": "First half", "second_half": "Second half",
                  "2024": "2024", "2025": "2025", "2026": "2026"}
-SKIP_LABELS = {"already_held": "Already held", "max_positions": "10 positions open",
-               "max_per_set": "2 already held from this set", "insufficient_cash": "Not enough cash",
-               "over_position_limit": "Over $200 position limit", "sold_today": "Sold today"}
 
 
 # --- data -------------------------------------------------------------------
@@ -182,6 +179,33 @@ def card_link(pid, name):
     return f'<a href="{esc(url)}" target="_blank" rel="noopener">{esc(name or f"Product {pid}")}</a>'
 
 
+def signed_money(x):
+    return f"{'-' if x < 0 else '+'}${abs(x):,.2f}"
+
+
+def equity_section(equity):
+    """
+    The bot's and the benchmark's value by day: a table while the record is
+    short (config.EQUITY_GRAPH_MIN_DAYS), the line graph once it is long enough.
+    `equity` is [[date, bot_total, benchmark_total], ...], oldest first.
+    """
+    hint = ("Bot vs equal-weight benchmark of the 20 most expensive tradeable cards, "
+            "both from $1,000.")
+    if len(equity) >= config.EQUITY_GRAPH_MIN_DAYS:
+        return (f'<section><h2>Equity curve</h2><p class="hint">{hint}</p><div class="chart">'
+                '<canvas id="equity" aria-label="Bot vs benchmark value"></canvas></div></section>')
+    rows = []
+    for day, bot, bench in equity:
+        ahead = bot - bench
+        rows.append([esc(day), money(bot), money(bench),
+                     f'<span{tone(ahead)}>{signed_money(ahead)}</span>'])
+    rows.reverse()   # newest day first
+    body = table(["Date", "Bot", "Benchmark", "Bot lead"], rows,
+                 "The daily values start on the first live trading day.", numeric=(1, 2, 3))
+    return (f'<section class="daily"><h2>Daily value</h2><p class="hint">{hint} A line graph replaces '
+            f'this table after {config.EQUITY_GRAPH_MIN_DAYS} days of history.</p>{body}</section>')
+
+
 def table(headers, rows, empty, numeric=()):
     if not rows:
         return f'<p class="empty">{esc(empty)}</p>'
@@ -220,9 +244,7 @@ def render_live(p):
     header = "".join(f'<div class="stat"><div class="label">{esc(k)}</div>'
                      f'<div class="value"{t}>{v}</div></div>' for k, v, t in stats)
 
-    chart = ('<div class="chart"><canvas id="equity" aria-label="Bot vs benchmark value"></canvas></div>'
-             if live["equity"] else
-             '<p class="empty">The equity curve starts on the first live trading day.</p>')
+    chart = equity_section(live["equity"])
 
     open_rows = [[card_link(x["product_id"], x["card"]), esc(x["set_name"]), esc(x["printing"]),
                   esc(x["buy_date"]), money(x["buy_price"]),
@@ -235,16 +257,6 @@ def render_live(p):
                     str(x["hold_days"]), esc(x["rule"]), esc((x["reason"] or "").split(":")[0]
                                                             .replace("_", " "))]
                    for x in live["closed_trades"]]
-    signal_rows = [[card_link(x["product_id"], x["card"]), esc(x["set_name"]), esc(x["printing"]),
-                    esc(x["rule"]), money(x["price"]),
-                    '<span class="tag buy">Bought</span>' if x["bought"] else
-                    esc(SKIP_LABELS.get(x["skip_reason"], x["skip_reason"])), esc(x["detail"])]
-                   for x in live["signals"]]
-    score_rows = [[esc(s["rule"]), str(s["trades"]), str(s["open"]), pct(s["win_rate"], False),
-                   f'<span{tone(s["avg_return"])}>{pct(s["avg_return"])}</span>']
-                  for s in live["scoreboard"]] or \
-                 [[esc(r), "0", "0", "–", "–"] for r in config.RULE_PRIORITY]
-
     h = p["health"]
     if h:
         failed = ", ".join(map(str, h["failed_sets"])) or "none"
@@ -266,20 +278,14 @@ def render_live(p):
   <p class="status">{status}</p>{deals_link}
   <div class="stats">{header}</div>
 </header>
-<section><h2>Equity curve</h2><p class="hint">Bot vs equal-weight benchmark of the 20 most expensive tradeable cards, both from $1,000.</p>{chart}</section>
+{chart}
 <section><h2>Open positions</h2>{table(
         ["Card", "Set", "Printing", "Bought", "Buy price", "Current", "Change", "Days", "Rule"],
-        open_rows, "No open positions.", numeric=(4, 5, 6, 7))}</section>
+        open_rows, "No open positions.", numeric=(4, 5, 6, 7))}
+<p class="hint">Rule B = sealed lead (set's box up 10%+ in 30 days); C = bottoming (flat after a 20%+ drop, then turning up). Since version 2.0 a card is only tradeable while its cheapest listing is within {config.UNIVERSE_LOW_MIN_RATIO:.0%} to {config.UNIVERSE_LOW_MAX_RATIO:.0%} of its market price.</p></section>
 <section><h2>Closed trades</h2>{table(
         ["Card", "Set", "Printing", "Bought", "Buy price", "Sold", "Sell price", "Return", "Days",
          "Rule", "Exit"], closed_rows, "No closed trades yet.", numeric=(4, 6, 7, 8))}</section>
-<section><h2>Today's signals</h2>{table(
-        ["Card", "Set", "Printing", "Rule", "Price", "Result", "Why it fired"], signal_rows,
-        "No signals today.", numeric=(4,))}</section>
-<section><h2>Rule scoreboard</h2>{table(
-        ["Rule", "Closed trades", "Open", "Win rate", "Avg return"], score_rows, "",
-        numeric=(1, 2, 3, 4))}
-<p class="hint">B = sealed lead (set's box up 10%+ in 30 days); C = bottoming (flat after a 20%+ drop, then turning up). Since version 2.0 a card is only tradeable while its cheapest listing is within {config.UNIVERSE_LOW_MIN_RATIO:.0%} to {config.UNIVERSE_LOW_MAX_RATIO:.0%} of its market price.</p></section>
 {retired}
 <section><h2>Data health</h2>{health}</section>
 """
@@ -361,6 +367,9 @@ th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);white-
 th{color:var(--muted);font-weight:600;font-size:.8rem}
 td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 td:last-child{white-space:normal;min-width:160px}
+.daily td:last-child{white-space:nowrap;min-width:0}
+.daily th,.daily td{padding:7px 6px}
+.daily th{white-space:normal;vertical-align:bottom}
 a{color:inherit;text-decoration-color:var(--muted)}
 .empty{color:var(--muted);font-style:italic;margin:6px 0}
 .tag{display:inline-block;padding:0 6px;border-radius:6px;background:var(--tag);font-size:.75rem}

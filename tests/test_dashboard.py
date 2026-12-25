@@ -78,8 +78,37 @@ class DashboardTests(unittest.TestCase):
         self.assertNotIn("<b>Pikachu</b>", page.split('id="dashboard-data"')[0])
         self.assertIn("https://www.tcgplayer.com/product/5", page)
         self.assertIn("take profit", page)
-        self.assertIn("2 already held from this set", page)
+        # The signals list and the rule scoreboard are not on the page; the
+        # rule key sits under the open positions instead.
+        for gone in ("Today's signals", "Rule scoreboard", "2 already held from this set"):
+            self.assertNotIn(gone, page)
+        self.assertIn("Rule B = sealed lead", page)
+        self.assertEqual(len(data["live"]["signals"]), 1)     # still in dashboard.json
         self.assertIn("+10.0%", page)  # 40 -> 44
+
+    def test_daily_values_are_a_table_until_there_is_enough_history_for_a_graph(self):
+        short = [["2026-12-24", 1000.0, 995.15], ["2026-12-25", 999.0, 996.33]]
+        html = dash.equity_section(short)
+        self.assertIn("Daily value", html)
+        self.assertNotIn("<canvas", html)
+        # Newest day first; the bot is $2.67 ahead of the benchmark today.
+        self.assertLess(html.index("2026-12-25"), html.index("2026-12-24"))
+        self.assertIn("+$2.67", html)
+        self.assertIn("-$3.00", dash.equity_section([["2026-12-26", 990.0, 993.0]]))
+        self.assertIn("+$4.85", html)      # day one: 1000.00 against 995.15
+        self.assertIn(f"after {config.EQUITY_GRAPH_MIN_DAYS} days", html)
+
+        long = [[f"2027-01-{d:02d}", 1000.0 + d, 1000.0] for d in range(1, config.EQUITY_GRAPH_MIN_DAYS + 1)]
+        html = dash.equity_section(long)
+        self.assertIn('<canvas id="equity"', html)
+        self.assertIn("Equity curve", html)
+        self.assertNotIn("<table", html)
+        self.assertNotIn("<canvas", dash.equity_section(long[:-1]))
+
+    def test_no_daily_values_before_the_first_trading_day(self):
+        html = dash.equity_section([])
+        self.assertIn("start on the first live trading day", html)
+        self.assertNotIn("<canvas", html)
 
     def test_deals_page_is_off_by_default(self):
         page, _ = self.build()

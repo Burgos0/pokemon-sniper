@@ -188,6 +188,11 @@ TCGPLAYER_PRODUCT_URL = "https://www.tcgplayer.com/product/{product_id}"
 # has no schedule (see .github/workflows/deals.yml for how to switch it on).
 DEALS_ENABLED = False
 SITE_URL = "https://burgos0.github.io/pokemon-sniper"
+
+# Dashboard: with fewer live days than this, the bot's and the benchmark's
+# daily values are shown as a table. A line graph of a handful of points says
+# nothing. From this many days on the equity graph is drawn instead.
+EQUITY_GRAPH_MIN_DAYS = 14
 WATCHLIST_FILE = "watchlist.json"   # built daily into the site, fetched by the scanner
 DEALS_STATE_PATH = "site/deals.json"  # scanner state + what the deals page shows
 DEFAULT_BRANCH = "main"
