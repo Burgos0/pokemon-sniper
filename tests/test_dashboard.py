@@ -92,6 +92,13 @@ class DashboardTests(unittest.TestCase):
         self.assertIn("&lt;b&gt;Pikachu&lt;/b&gt;", page)
         self.assertNotIn("<b>Pikachu</b>", page.split('id="dashboard-data"')[0])
         self.assertIn("https://www.tcgplayer.com/product/5", page)
+        # The Inventory shows each held card's picture, on both pages, and
+        # nowhere else. Card 5 is held; card 6 was sold.
+        picture = 'src="https://tcgplayer-cdn.tcgplayer.com/product/5_200w.jpg"'
+        for html in (page, self.backend):
+            visible = html.split('id="dashboard-data"')[0]
+            self.assertEqual(visible.count(picture), 1)
+            self.assertEqual(visible.count("<img "), 1)
         self.assertIn("take profit", page)
         # The video page is the clean one: no signals, scoreboard, rule key,
         # data health, backtest or rule column, and no link to the back end.

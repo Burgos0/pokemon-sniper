@@ -205,6 +205,14 @@ def card_link(pid, name):
     return f'<a href="{esc(url)}" target="_blank" rel="noopener">{esc(name or f"Product {pid}")}</a>'
 
 
+def card_cell(pid, name):
+    """A card's picture next to its linked name. The picture is removed if it fails to load."""
+    src = config.CARD_IMAGE_URL.format(product_id=int(pid))
+    return (f'<span class="card"><img class="thumb" src="{esc(src)}" alt="" width="46" height="64" '
+            f'loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">'
+            f'{card_link(pid, name)}</span>')
+
+
 def signed_money(x):
     return f"{'-' if x < 0 else '+'}${abs(x):,.2f}"
 
@@ -290,7 +298,7 @@ def positions_section(live, backend):
     """Open positions. The back end adds the rule that bought each card."""
     rows = []
     for x in live["open_positions"]:
-        row = [card_link(x["product_id"], x["card"]), esc(x["set_name"]), esc(x["printing"]),
+        row = [card_cell(x["product_id"], x["card"]), esc(x["set_name"]), esc(x["printing"]),
                esc(x["buy_date"]), money(x["buy_price"]),
                money(x["last_price"]) + (' <span class="tag">stale</span>' if x["stale"] else ""),
                f'<span{tone(x["change"])}>{pct(x["change"])}</span>', str(x["days_held"])]
@@ -492,6 +500,8 @@ td:last-child{white-space:normal;min-width:160px}
 a{color:inherit;text-decoration-color:var(--muted)}
 .empty{color:var(--muted);font-style:italic;margin:6px 0}
 .tag{display:inline-block;padding:0 6px;border-radius:6px;background:var(--tag);font-size:.75rem}
+.card{display:flex;align-items:center;gap:10px}
+.thumb{flex:none;width:46px;height:64px;border-radius:3px;background:var(--tag)}
 .tag.buy{background:var(--up);color:#fff}
 .chart{position:relative;height:280px}
 .health{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:0}

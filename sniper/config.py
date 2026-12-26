@@ -181,6 +181,9 @@ SITE_DIR = "site"
 BACKTEST_FROZEN_PATH = "data/backtest_frozen.json"
 REPO_URL = "https://github.com/Burgos0/pokemon-sniper"
 TCGPLAYER_PRODUCT_URL = "https://www.tcgplayer.com/product/{product_id}"
+# A card's picture on TCGplayer's image server (200 px wide). The dashboard
+# links to it; nothing is copied into this repo.
+CARD_IMAGE_URL = "https://tcgplayer-cdn.tcgplayer.com/product/{product_id}_200w.jpg"
 
 # ===========================================================================
 # Deal scanner (sniper/deals/): real listings priced under market.
