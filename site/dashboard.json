@@ -1,5 +1,5 @@
 {
-  "built_at": "2026-12-26 00:02 UTC",
+  "built_at": "2026-12-26 00:48 UTC",
   "starting_bankroll": 1000.0,
   "version": "2.0",
   "live": {
@@ -29,6 +29,7 @@
         "printing": "Holofoil",
         "buy_date": "2026-12-24",
         "buy_price": 107.85,
+        "peak_price": 107.85,
         "last_price": 107.85,
         "last_price_date": "2026-12-25",
         "rule": "B",
@@ -36,13 +37,19 @@
         "set_name": "SM - Unbroken Bonds",
         "change": 0.0,
         "days_held": 1,
-        "stale": false
+        "stale": false,
+        "stop_price": 86.28,
+        "trail_price": null,
+        "trail_arms_at": 129.42,
+        "take_profit_price": null,
+        "days_left": 59
       },
       {
         "product_id": 189312,
         "printing": "Holofoil",
         "buy_date": "2026-12-24",
         "buy_price": 126.4,
+        "peak_price": 126.4,
         "last_price": 126.4,
         "last_price_date": "2026-12-25",
         "rule": "B",
@@ -50,13 +57,19 @@
         "set_name": "SM - Unbroken Bonds",
         "change": 0.0,
         "days_held": 1,
-        "stale": false
+        "stale": false,
+        "stop_price": 101.12,
+        "trail_price": null,
+        "trail_arms_at": 151.68,
+        "take_profit_price": null,
+        "days_left": 59
       },
       {
         "product_id": 197726,
         "printing": "Holofoil",
         "buy_date": "2026-12-24",
         "buy_price": 42.38,
+        "peak_price": 42.94,
         "last_price": 42.94,
         "last_price_date": "2026-12-25",
         "rule": "B",
@@ -64,13 +77,19 @@
         "set_name": "Hidden Fates",
         "change": 0.01321378008494567,
         "days_held": 1,
-        "stale": false
+        "stale": false,
+        "stop_price": 33.904,
+        "trail_price": null,
+        "trail_arms_at": 50.856,
+        "take_profit_price": null,
+        "days_left": 59
       },
       {
         "product_id": 197732,
         "printing": "Holofoil",
         "buy_date": "2026-12-24",
         "buy_price": 58.31,
+        "peak_price": 58.47,
         "last_price": 58.47,
         "last_price_date": "2026-12-25",
         "rule": "B",
@@ -78,13 +97,19 @@
         "set_name": "Hidden Fates",
         "change": 0.0027439547247469775,
         "days_held": 1,
-        "stale": false
+        "stale": false,
+        "stop_price": 46.648,
+        "trail_price": null,
+        "trail_arms_at": 69.972,
+        "take_profit_price": null,
+        "days_left": 59
       },
       {
         "product_id": 263893,
         "printing": "Holofoil",
         "buy_date": "2026-12-24",
         "buy_price": 66.89,
+        "peak_price": 66.89,
         "last_price": 65.17,
         "last_price_date": "2026-12-25",
         "rule": "B",
@@ -92,13 +117,19 @@
         "set_name": "SWSH09: Brilliant Stars",
         "change": -0.025713858573777837,
         "days_held": 1,
-        "stale": false
+        "stale": false,
+        "stop_price": 53.512,
+        "trail_price": null,
+        "trail_arms_at": 80.268,
+        "take_profit_price": null,
+        "days_left": 59
       },
       {
         "product_id": 642217,
         "printing": "Holofoil",
         "buy_date": "2026-12-25",
         "buy_price": 67.75,
+        "peak_price": 67.75,
         "last_price": 67.75,
         "last_price_date": "2026-12-25",
         "rule": "B",
@@ -106,7 +137,12 @@
         "set_name": "SV: White Flare",
         "change": 0.0,
         "days_held": 0,
-        "stale": false
+        "stale": false,
+        "stop_price": 54.2,
+        "trail_price": null,
+        "trail_arms_at": 81.3,
+        "take_profit_price": null,
+        "days_left": 60
       }
     ],
     "closed_trades": [],
@@ -215,7 +251,19 @@
         "win_rate": null,
         "avg_return": null
       }
-    ]
+    ],
+    "limits": {
+      "slots_used": 6,
+      "slots_max": 10,
+      "max_position": 200.0,
+      "per_set_max": 2,
+      "sets_at_cap": [
+        "Hidden Fates",
+        "SM - Unbroken Bonds"
+      ],
+      "cash": 530.42,
+      "cash_share": 0.5309509509509509
+    }
   },
   "retired": [
     {
@@ -235,7 +283,7 @@
     "rows_stored": 15220,
     "sets": 222,
     "failed_sets": [],
-    "fetched_at": "2026-12-26T00:01:26Z",
+    "fetched_at": "2026-12-26T00:47:07Z",
     "recent_problems": []
   },
   "backtest": {
