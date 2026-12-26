@@ -206,11 +206,17 @@ def card_link(pid, name):
 
 
 def card_cell(pid, name):
-    """A card's picture next to its linked name. The picture is removed if it fails to load."""
+    """
+    A card's picture next to its linked name. Clicking the picture enlarges it
+    (LIGHTBOX_JS). The picture is removed if it fails to load.
+    """
     src = config.CARD_IMAGE_URL.format(product_id=int(pid))
-    return (f'<span class="card"><img class="thumb" src="{esc(src)}" alt="" width="46" height="64" '
-            f'loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">'
-            f'{card_link(pid, name)}</span>')
+    large = config.CARD_IMAGE_LARGE_URL.format(product_id=int(pid))
+    label = esc(name or f"Product {pid}")
+    return (f'<span class="card"><img class="thumb" src="{esc(src)}" data-large="{esc(large)}" '
+            f'data-name="{label}" alt="" title="Click to enlarge" role="button" tabindex="0" '
+            f'width="46" height="64" loading="lazy" referrerpolicy="no-referrer" '
+            f'onerror="this.remove()">{card_link(pid, name)}</span>')
 
 
 def signed_money(x):
@@ -501,7 +507,10 @@ a{color:inherit;text-decoration-color:var(--muted)}
 .empty{color:var(--muted);font-style:italic;margin:6px 0}
 .tag{display:inline-block;padding:0 6px;border-radius:6px;background:var(--tag);font-size:.75rem}
 .card{display:flex;align-items:center;gap:10px}
-.thumb{flex:none;width:46px;height:64px;border-radius:3px;background:var(--tag)}
+.thumb{flex:none;width:46px;height:64px;border-radius:3px;background:var(--tag);cursor:zoom-in}
+.lightbox{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(12,14,18,.8);cursor:zoom-out}
+.lightbox[hidden]{display:none}
+.lightbox img{width:min(92vw,calc(min(86vh,620px)*200/278));height:auto;aspect-ratio:200/278;border-radius:14px;box-shadow:0 14px 44px rgba(0,0,0,.55);cursor:default}
 .tag.buy{background:var(--up);color:#fff}
 .chart{position:relative;height:280px}
 .health{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:0}
@@ -509,6 +518,41 @@ a{color:inherit;text-decoration-color:var(--muted)}
 .backtest{background:var(--bt);border:2px dashed var(--bt-line)}
 .backtest h2{text-transform:uppercase;letter-spacing:.04em}
 footer{color:var(--muted);font-size:.8rem;text-align:center;padding:8px 0 24px}
+"""
+
+# Click a card picture to enlarge it; click anywhere outside the enlarged card
+# (or press Escape) to put it back. The small picture is shown at once and the
+# sharper one swaps in when it has loaded.
+LIGHTBOX_JS = """
+(function () {
+  var box = document.getElementById('lightbox');
+  if (!box) return;
+  var big = box.querySelector('img');
+  var current = null;
+  function isThumb(el) { return el && el.classList && el.classList.contains('thumb'); }
+  function open(thumb) {
+    current = thumb;
+    big.alt = thumb.getAttribute('data-name') || '';
+    big.src = thumb.currentSrc || thumb.src;
+    var large = thumb.getAttribute('data-large');
+    if (large) {
+      var sharp = new Image();
+      sharp.referrerPolicy = 'no-referrer';
+      sharp.onload = function () { if (current === thumb) big.src = large; };
+      sharp.src = large;
+    }
+    box.hidden = false;
+  }
+  function close() { current = null; box.hidden = true; big.removeAttribute('src'); }
+  document.addEventListener('click', function (e) {
+    if (isThumb(e.target)) { open(e.target); return; }
+    if (!box.hidden && e.target !== big) close();
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && !box.hidden) { close(); return; }
+    if ((e.key === 'Enter' || e.key === ' ') && isThumb(e.target)) { e.preventDefault(); open(e.target); }
+  });
+})();
 """
 
 CHART_JS = """
@@ -547,7 +591,9 @@ def render_html(payload, backend=False):
 {render_backtest(payload["backtest"]) if backend else ""}
 <footer>Built {esc(payload["built_at"])} · Prices from TCGCSV (TCGplayer market prices) · Paper trading, no real purchases · <a href="{esc(config.REPO_URL)}">Source on GitHub</a></footer>
 </main>
+<div class="lightbox" id="lightbox" hidden><img alt="" referrerpolicy="no-referrer"></div>
 <script id="dashboard-data" type="application/json">{data}</script>
+<script>{LIGHTBOX_JS}</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <script>{CHART_JS}</script>
 </body>

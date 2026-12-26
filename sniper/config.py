@@ -184,6 +184,8 @@ TCGPLAYER_PRODUCT_URL = "https://www.tcgplayer.com/product/{product_id}"
 # A card's picture on TCGplayer's image server (200 px wide). The dashboard
 # links to it; nothing is copied into this repo.
 CARD_IMAGE_URL = "https://tcgplayer-cdn.tcgplayer.com/product/{product_id}_200w.jpg"
+# The same picture, larger (446 x 620), shown when a picture in the Inventory is clicked.
+CARD_IMAGE_LARGE_URL = "https://tcgplayer-cdn.tcgplayer.com/product/{product_id}_in_1000x1000.jpg"
 
 # ===========================================================================
 # Deal scanner (sniper/deals/): real listings priced under market.

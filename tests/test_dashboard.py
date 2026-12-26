@@ -104,7 +104,12 @@ class DashboardTests(unittest.TestCase):
         for html in (page, self.backend):
             visible = html.split('id="dashboard-data"')[0]
             self.assertEqual(visible.count(picture), 1)
-            self.assertEqual(visible.count("<img "), 1)
+            # One picture in the Inventory, plus the empty one that shows it enlarged.
+            self.assertEqual(visible.count("<img "), 2)
+            self.assertIn('data-large="https://tcgplayer-cdn.tcgplayer.com/product/5_in_1000x1000.jpg"',
+                          visible)
+            self.assertIn('<div class="lightbox" id="lightbox" hidden>', visible)
+            self.assertIn("getElementById('lightbox')", html)
         self.assertIn("take profit", page)
         # The video page is the clean one: no signals, scoreboard, rule key,
         # data health, backtest or rule column, and no link to the back end.
