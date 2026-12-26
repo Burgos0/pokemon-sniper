@@ -155,6 +155,23 @@ def _exit_reason(price, buy, peak, held_days):
     return None, None
 
 
+def exit_levels(buy, peak, held_days):
+    """
+    Where an open position stands against the sell rules, for display only.
+    Mirrors _exit_reason: the hard-stop price, the trailing-stop price (None
+    until the position has been up TRAIL_ACTIVATE), the price that arms the
+    trailing stop, the take-profit price (None when there is no take-profit)
+    and the days left before the timer sells it.
+    """
+    armed = peak / buy - 1 >= config.TRAIL_ACTIVATE - 1e-9
+    return {"stop_price": buy * (1 + config.HARD_STOP),
+            "trail_price": peak * (1 - config.TRAIL_DROP) if armed else None,
+            "trail_arms_at": buy * (1 + config.TRAIL_ACTIVATE),
+            "take_profit_price": (buy * (1 + config.TAKE_PROFIT)
+                                  if config.TAKE_PROFIT is not None else None),
+            "days_left": max(0, config.TIME_STOP_DAYS - held_days)}
+
+
 def run_step(conn, account, panel, ctx, meta, signals=None):
     """
     Run one trading step for `account` on panel.as_of. Returns a summary dict.

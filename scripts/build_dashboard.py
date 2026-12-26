@@ -1,4 +1,13 @@
-"""Build the dashboard: site/index.html, site/dashboard.json and site/deals.html.
+"""Build the dashboard: site/index.html, site/backend.html, site/dashboard.json
+and site/deals.html.
+
+Two pages from the same data:
+  index.html    the video page: totals, daily value, positions, trades,
+                earlier versions. Nothing else, so it is clean on screen.
+  backend.html  the back end: everything on the video page plus limits, sell
+                levels per position, today's signals, the rule scoreboard,
+                data health and the backtest. Not linked from the video page.
+Both are public files on the site; "back end" means off camera, not secret.
 
 Reads the live ledger (data/sniper.db, account config.LIVE_ACCOUNT), the fetch log in
 data/prices.db, and the frozen backtest results. The page is static: its data
@@ -11,14 +20,18 @@ import json
 import os
 import sqlite3
 import sys
+from collections import Counter
 from datetime import date
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from sniper import config
+from sniper import config, engine
 
 ACCOUNT = config.LIVE_ACCOUNT
 WINDOW_LABELS = {"full": "Full period", "first_half": "First half", "second_half": "Second half",
                  "2024": "2024", "2025": "2025", "2026": "2026"}
+SKIP_LABELS = {"already_held": "Already held", "max_positions": "10 positions open",
+               "max_per_set": "2 already held from this set", "insufficient_cash": "Not enough cash",
+               "over_position_limit": "Over $200 position limit", "sold_today": "Sold today"}
 
 
 # --- data -------------------------------------------------------------------
@@ -34,7 +47,7 @@ def load_live(ledger_db):
     empty = {"started": False, "start_date": None, "last_date": None, "days_live": 0,
              "cash": start, "positions_value": 0.0, "total": start, "benchmark_total": start,
              "equity": [], "open_positions": [], "closed_trades": [], "signals": [],
-             "scoreboard": []}
+             "scoreboard": [], "limits": limits(start, start, [])}
     if not os.path.exists(ledger_db):
         return empty
     with sqlite3.connect(ledger_db) as conn:
@@ -49,8 +62,8 @@ def load_live(ledger_db):
                        "stale_positions FROM equity_history WHERE account = ? ORDER BY date",
                        (ACCOUNT,))
         last = equity[-1]
-        positions = _rows(conn, "SELECT product_id, printing, buy_date, buy_price, last_price, "
-                          "last_price_date, rule FROM positions WHERE account = ? "
+        positions = _rows(conn, "SELECT product_id, printing, buy_date, buy_price, peak_price, "
+                          "last_price, last_price_date, rule FROM positions WHERE account = ? "
                           "ORDER BY buy_date, product_id", (ACCOUNT,))
         names = {(r["product_id"]): r for r in _rows(
             conn, "SELECT product_id, card, set_name FROM trades WHERE account = ? AND side = 'buy'",
@@ -62,6 +75,7 @@ def load_live(ledger_db):
             p["days_held"] = (date.fromisoformat(acct[1]) - date.fromisoformat(p["buy_date"])).days
             p["stale"] = (date.fromisoformat(acct[1]) - date.fromisoformat(p["last_price_date"])).days \
                 > config.VALUATION_CARRY_DAYS
+            p.update(engine.exit_levels(p["buy_price"], p["peak_price"], p["days_held"]))
         closed = _rows(conn, "SELECT product_id, printing, card, set_name, buy_date, buy_price, "
                        "date AS sell_date, price AS sell_price, return_pct, hold_days, rule, reason "
                        "FROM trades WHERE account = ? AND side = 'sell' ORDER BY date DESC, id DESC",
@@ -82,7 +96,18 @@ def load_live(ledger_db):
             "equity": [[e["date"], round(e["total"], 2), round(e["benchmark_total"], 2)]
                        for e in equity],
             "open_positions": positions, "closed_trades": closed, "signals": signals,
-            "scoreboard": scoreboard}
+            "scoreboard": scoreboard, "limits": limits(last["cash"], last["total"], positions)}
+
+
+def limits(cash, total, positions):
+    """How much room the bot has left under each of its buying limits."""
+    per_set = Counter(p["set_name"] for p in positions)
+    return {"slots_used": len(positions), "slots_max": config.MAX_OPEN_POSITIONS,
+            "max_position": config.STARTING_BANKROLL * config.MAX_POSITION_FRACTION,
+            "per_set_max": config.MAX_POSITIONS_PER_SET,
+            "sets_at_cap": sorted(name or "?" for name, n in per_set.items()
+                                  if n >= config.MAX_POSITIONS_PER_SET),
+            "cash": cash, "cash_share": cash / total if total else 0.0}
 
 
 def load_retired(ledger_db):
@@ -202,7 +227,7 @@ def equity_section(equity):
     rows.reverse()   # newest day first
     body = table(["Date", "Bot", "Benchmark", "Bot lead"], rows,
                  "The daily values start on the first live trading day.", numeric=(1, 2, 3))
-    return (f'<section class="daily"><h2>Daily value</h2><p class="hint">{hint} A line graph replaces '
+    return (f'<section class="daily tight"><h2>Daily value</h2><p class="hint">{hint} A line graph replaces '
             f'this table after {config.EQUITY_GRAPH_MIN_DAYS} days of history.</p>{body}</section>')
 
 
@@ -217,78 +242,164 @@ def table(headers, rows, empty, numeric=()):
     return f'<div class="scroll"><table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table></div>'
 
 
-def render_live(p):
+def header_section(p, backend):
     live = p["live"]
     start = p["starting_bankroll"]
     ret = live["total"] / start - 1
     bench = live["benchmark_total"] / start - 1
     deals_link = ('\n  <p class="status"><a href="deals.html">Real listings under market right '
                   'now: Deals page</a></p>' if config.DEALS_ENABLED else "")
+    backend_note = ('\n  <p class="status"><strong>Back end.</strong> Everything the bot knows, '
+                    'kept off the <a href="index.html">video page</a>.</p>' if backend else "")
     version = esc(p.get("version", config.VERSION))
     status = (f"Version {version}. Live since {esc(live['start_date'])}" if live["started"]
               else f"Version {version}. Not started yet: the live ledger begins at $1,000 on "
                    "the first trading day.")
-    retired_rows = [[esc(r["version"]), f"{esc(r['start_date'])} – {esc(r['end_date'])}",
-                     money(r["total"]), f'<span{tone(r["return"])}>{pct(r["return"])}</span>',
-                     f'<span{tone(r["benchmark_return"])}>{pct(r["benchmark_return"])}</span>',
-                     esc(r["why"])] for r in p.get("retired") or []]
-    retired = (f"""<section><h2>Earlier versions</h2>{table(
-        ["Version", "Dates", "Final value", "Return", "Benchmark", "Why it was retired"],
-        retired_rows, "", numeric=(2, 3, 4))}
-<p class="hint">Each version trades its own $1,000. An earlier version's record is kept as it ended and never rewritten.</p></section>"""
-               if retired_rows else "")
     stats = [("Total value", money(live["total"]), ""), ("Cash", money(live["cash"]), ""),
              ("Total return", pct(ret), tone(ret)), ("Benchmark return", pct(bench), tone(bench)),
              ("Days live", str(live["days_live"]), ""),
              ("Last update", esc(live["last_date"] or "–"), "")]
-    header = "".join(f'<div class="stat"><div class="label">{esc(k)}</div>'
-                     f'<div class="value"{t}>{v}</div></div>' for k, v, t in stats)
-
-    chart = equity_section(live["equity"])
-
-    open_rows = [[card_link(x["product_id"], x["card"]), esc(x["set_name"]), esc(x["printing"]),
-                  esc(x["buy_date"]), money(x["buy_price"]),
-                  money(x["last_price"]) + (' <span class="tag">stale</span>' if x["stale"] else ""),
-                  f'<span{tone(x["change"])}>{pct(x["change"])}</span>', str(x["days_held"]),
-                  esc(x["rule"])] for x in live["open_positions"]]
-    closed_rows = [[card_link(x["product_id"], x["card"]), esc(x["set_name"]), esc(x["printing"]),
-                    esc(x["buy_date"]), money(x["buy_price"]), esc(x["sell_date"]),
-                    money(x["sell_price"]), f'<span{tone(x["return_pct"])}>{pct(x["return_pct"])}</span>',
-                    str(x["hold_days"]), esc(x["rule"]), esc((x["reason"] or "").split(":")[0]
-                                                            .replace("_", " "))]
-                   for x in live["closed_trades"]]
-    h = p["health"]
-    if h:
-        failed = ", ".join(map(str, h["failed_sets"])) or "none"
-        problems = "; ".join(f"{esc(x['date'])} {esc(x['status'])}" for x in h["recent_problems"])
-        health = (f'<dl class="health"><dt>Last fetch</dt><dd>{esc(h["last_fetch_date"])} '
-                  f'({esc(h["source"])})</dd><dt>Rows fetched</dt><dd>{h["rows_fetched"]:,} '
-                  f'({h["rows_stored"]:,} stored at $5+)</dd><dt>Sets</dt><dd>{h["sets"]}</dd>'
-                  f'<dt>Failed sets</dt><dd>{esc(failed)}</dd>'
-                  + (f'<dt>Recent fetch problems</dt><dd>{problems}</dd>' if problems else "")
-                  + "</dl>")
-    else:
-        health = '<p class="empty">No price data found.</p>'
-
+    boxes = "".join(f'<div class="stat"><div class="label">{esc(k)}</div>'
+                    f'<div class="value"{t}>{v}</div></div>' for k, v, t in stats)
     return f"""
 <header class="top">
   <h1>Pokémon Sniper</h1>
   <p class="tagline">A bot trading Pokémon cards with $1,000 of pretend money on real daily prices, tracked against simply holding.</p>
   <p class="badge">Paper trading. Returns before fees.</p>
-  <p class="status">{status}</p>{deals_link}
-  <div class="stats">{header}</div>
-</header>
-{chart}
-<section><h2>Open positions</h2>{table(
-        ["Card", "Set", "Printing", "Bought", "Buy price", "Current", "Change", "Days", "Rule"],
-        open_rows, "No open positions.", numeric=(4, 5, 6, 7))}
-<p class="hint">Rule B = sealed lead (set's box up 10%+ in 30 days); C = bottoming (flat after a 20%+ drop, then turning up). Since version 2.0 a card is only tradeable while its cheapest listing is within {config.UNIVERSE_LOW_MIN_RATIO:.0%} to {config.UNIVERSE_LOW_MAX_RATIO:.0%} of its market price.</p></section>
-<section><h2>Closed trades</h2>{table(
-        ["Card", "Set", "Printing", "Bought", "Buy price", "Sold", "Sell price", "Return", "Days",
-         "Rule", "Exit"], closed_rows, "No closed trades yet.", numeric=(4, 6, 7, 8))}</section>
-{retired}
-<section><h2>Data health</h2>{health}</section>
-"""
+  <p class="status">{status}</p>{backend_note}{deals_link}
+  <div class="stats">{boxes}</div>
+</header>"""
+
+
+RULE_KEY = (f"Rule B = sealed lead (set's box up 10%+ in 30 days); C = bottoming (flat after a "
+            f"20%+ drop, then turning up). Since version 2.0 a card is only tradeable while its "
+            f"cheapest listing is within {config.UNIVERSE_LOW_MIN_RATIO:.0%} to "
+            f"{config.UNIVERSE_LOW_MAX_RATIO:.0%} of its market price.")
+
+
+def positions_section(live, backend):
+    """Open positions. The back end adds the rule that bought each card."""
+    rows = []
+    for x in live["open_positions"]:
+        row = [card_link(x["product_id"], x["card"]), esc(x["set_name"]), esc(x["printing"]),
+               esc(x["buy_date"]), money(x["buy_price"]),
+               money(x["last_price"]) + (' <span class="tag">stale</span>' if x["stale"] else ""),
+               f'<span{tone(x["change"])}>{pct(x["change"])}</span>', str(x["days_held"])]
+        rows.append(row + [esc(x["rule"])] if backend else row)
+    headers = ["Card", "Set", "Printing", "Bought", "Buy price", "Current", "Change", "Days"]
+    hint = f'<p class="hint">{RULE_KEY}</p>' if backend else ""
+    return (f'<section class="tight"><h2>Open positions</h2>'
+            f'{table(headers + ["Rule"] if backend else headers, rows, "No open positions.", numeric=(4, 5, 6, 7))}'
+            f'{hint}</section>')
+
+
+def sell_levels_section(live):
+    """Back end only: the price or date at which each sell rule would sell each card."""
+    rows = [[card_link(x["product_id"], x["card"]), money(x["buy_price"]), money(x["last_price"]),
+             money(x["peak_price"]), money(x["stop_price"]),
+             money(x["trail_price"]) if x["trail_price"] is not None
+             else f'arms at {money(x["trail_arms_at"])}', str(x["days_left"])]
+            for x in live["open_positions"]]
+    return (f'<section class="tight"><h2>Sell levels</h2>'
+            f'{table(["Card", "Buy price", "Current", "Peak", "Stop at", "Trail stop", "Days left"], rows, "No open positions.", numeric=(1, 2, 3, 4, 5, 6))}'
+            f'<p class="hint">Stop at = sold if the price falls to {-config.HARD_STOP:.0%} under the '
+            f'buy price. Trail stop = sold if the price falls {config.TRAIL_DROP:.0%} under its peak, '
+            f'once the card has been up {config.TRAIL_ACTIVATE:.0%}. Days left = until the '
+            f'{config.TIME_STOP_DAYS}-day timer sells it.</p></section>')
+
+
+def closed_section(live, backend):
+    rows = []
+    for x in live["closed_trades"]:
+        row = [card_link(x["product_id"], x["card"]), esc(x["set_name"]), esc(x["printing"]),
+               esc(x["buy_date"]), money(x["buy_price"]), esc(x["sell_date"]),
+               money(x["sell_price"]), f'<span{tone(x["return_pct"])}>{pct(x["return_pct"])}</span>',
+               str(x["hold_days"])]
+        if backend:
+            row.append(esc(x["rule"]))
+        row.append(esc((x["reason"] or "").split(":")[0].replace("_", " ")))
+        rows.append(row)
+    headers = ["Card", "Set", "Printing", "Bought", "Buy price", "Sold", "Sell price", "Return",
+               "Days"] + (["Rule"] if backend else []) + ["Exit"]
+    return (f'<section class="tight"><h2>Closed trades</h2>'
+            f'{table(headers, rows, "No closed trades yet.", numeric=(4, 6, 7, 8))}</section>')
+
+
+def retired_section(p):
+    rows = [[esc(r["version"]), f"{esc(r['start_date'])} – {esc(r['end_date'])}",
+             money(r["total"]), f'<span{tone(r["return"])}>{pct(r["return"])}</span>',
+             f'<span{tone(r["benchmark_return"])}>{pct(r["benchmark_return"])}</span>',
+             esc(r["why"])] for r in p.get("retired") or []]
+    if not rows:
+        return ""
+    return f"""<section><h2>Earlier versions</h2>{table(
+        ["Version", "Dates", "Final value", "Return", "Benchmark", "Why it was retired"],
+        rows, "", numeric=(2, 3, 4))}
+<p class="hint">Each version trades its own $1,000. An earlier version's record is kept as it ended and never rewritten.</p></section>"""
+
+
+def limits_section(live):
+    lim = live["limits"]
+    at_cap = ", ".join(esc(name) for name in lim["sets_at_cap"]) or "none"
+    return (f'<section><h2>Room to buy</h2><dl class="health">'
+            f'<dt>Cards held</dt><dd>{lim["slots_used"]} of {lim["slots_max"]}</dd>'
+            f'<dt>Cash not invested</dt><dd>{money(lim["cash"])} '
+            f'({lim["cash_share"]:.0%} of the account)</dd>'
+            f'<dt>Most per card</dt><dd>{money(lim["max_position"])}</dd>'
+            f'<dt>Most per set</dt><dd>{lim["per_set_max"]} cards</dd>'
+            f'<dt>Sets at that limit</dt><dd>{at_cap}</dd></dl></section>')
+
+
+def signals_section(live):
+    rows = [[card_link(x["product_id"], x["card"]), esc(x["set_name"]), esc(x["printing"]),
+             esc(x["rule"]), money(x["price"]),
+             '<span class="tag buy">Bought</span>' if x["bought"] else
+             esc(SKIP_LABELS.get(x["skip_reason"], x["skip_reason"])), esc(x["detail"])]
+            for x in live["signals"]]
+    return f"""<section><h2>Today's signals</h2>{table(
+        ["Card", "Set", "Printing", "Rule", "Price", "Result", "Why it fired"], rows,
+        "No signals today.", numeric=(4,))}</section>"""
+
+
+def scoreboard_section(live):
+    rows = [[esc(s["rule"]), str(s["trades"]), str(s["open"]), pct(s["win_rate"], False),
+             f'<span{tone(s["avg_return"])}>{pct(s["avg_return"])}</span>']
+            for s in live["scoreboard"]] or \
+           [[esc(r), "0", "0", "–", "–"] for r in config.RULE_PRIORITY]
+    return f"""<section class="tight"><h2>Rule scoreboard</h2>{table(
+        ["Rule", "Closed trades", "Open", "Win rate", "Avg return"], rows, "",
+        numeric=(1, 2, 3, 4))}</section>"""
+
+
+def health_section(h):
+    if not h:
+        return '<section><h2>Data health</h2><p class="empty">No price data found.</p></section>'
+    failed = ", ".join(map(str, h["failed_sets"])) or "none"
+    problems = "; ".join(f"{esc(x['date'])} {esc(x['status'])}" for x in h["recent_problems"])
+    return (f'<section><h2>Data health</h2><dl class="health"><dt>Last fetch</dt>'
+            f'<dd>{esc(h["last_fetch_date"])} ({esc(h["source"])})</dd><dt>Rows fetched</dt>'
+            f'<dd>{h["rows_fetched"]:,} ({h["rows_stored"]:,} stored at $5+)</dd>'
+            f'<dt>Sets</dt><dd>{h["sets"]}</dd><dt>Failed sets</dt><dd>{esc(failed)}</dd>'
+            + (f'<dt>Recent fetch problems</dt><dd>{problems}</dd>' if problems else "")
+            + "</dl></section>")
+
+
+def render_live(p, backend=False):
+    """The live record. backend=False is the video page; True adds the back-end sections."""
+    live = p["live"]
+    parts = [header_section(p, backend)]
+    if backend:
+        parts.append(limits_section(live))
+    parts += [equity_section(live["equity"]), positions_section(live, backend)]
+    if backend:
+        parts.append(sell_levels_section(live))
+    parts.append(closed_section(live, backend))
+    if backend:
+        parts += [signals_section(live), scoreboard_section(live)]
+    parts.append(retired_section(p))
+    if backend:
+        parts.append(health_section(p["health"]))
+    return "\n".join(part for part in parts if part) + "\n"
 
 
 def render_backtest(bt):
@@ -367,7 +478,7 @@ th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);white-
 th{color:var(--muted);font-weight:600;font-size:.8rem}
 td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 td:last-child{white-space:normal;min-width:160px}
-.daily td:last-child{white-space:nowrap;min-width:0}
+.tight td:last-child{white-space:nowrap;min-width:0}
 .daily th,.daily td{padding:7px 6px}
 .daily th{white-space:normal;vertical-align:bottom}
 a{color:inherit;text-decoration-color:var(--muted)}
@@ -398,21 +509,24 @@ CHART_JS = """
 """
 
 
-def render_html(payload):
+def render_html(payload, backend=False):
+    """One page. backend=False: the video page. True: the back end, with the backtest."""
     data = json.dumps(payload, default=str).replace("</", "<\\/")
+    title = "Pokémon Sniper back end" if backend else "Pokémon Sniper"
+    robots = '\n<meta name="robots" content="noindex">' if backend else ""
     return f"""<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Pokémon Sniper</title>
+<title>{title}</title>{robots}
 <meta name="description" content="A Pokémon card paper-trading bot on daily TCGplayer prices. Paper trading; returns before fees.">
 <style>{CSS}</style>
 </head>
 <body>
 <main>
-{render_live(payload)}
-{render_backtest(payload["backtest"])}
+{render_live(payload, backend)}
+{render_backtest(payload["backtest"]) if backend else ""}
 <footer>Built {esc(payload["built_at"])} · Prices from TCGCSV (TCGplayer market prices) · Paper trading, no real purchases · <a href="{esc(config.REPO_URL)}">Source on GitHub</a></footer>
 </main>
 <script id="dashboard-data" type="application/json">{data}</script>
@@ -693,10 +807,12 @@ def main(argv=None):
         json.dump(payload, f, indent=2, default=str)
     with open(os.path.join(args.out, "index.html"), "w") as f:
         f.write(render_html(payload))
+    with open(os.path.join(args.out, "backend.html"), "w") as f:
+        f.write(render_html(payload, backend=True))
     if config.DEALS_ENABLED:
         with open(os.path.join(args.out, "deals.html"), "w") as f:
             f.write(render_deals_html(payload["built_at"]))
-    print(f"Wrote {args.out}/index.html and {args.out}/dashboard.json "
+    print(f"Wrote {args.out}/index.html, {args.out}/backend.html and {args.out}/dashboard.json "
           f"(live started: {payload['live']['started']})")
     return 0
 

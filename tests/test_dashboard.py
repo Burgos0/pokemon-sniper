@@ -34,7 +34,9 @@ class DashboardTests(unittest.TestCase):
         dash.main(["--ledger-db", self.path(ledger), "--prices-db", self.path("none.db"),
                    "--backtest", self.path("bt.json"), "--out", out])
         with open(os.path.join(out, "index.html")) as f:
-            page = f.read()
+            page = f.read()                       # the video page
+        with open(os.path.join(out, "backend.html")) as f:
+            self.backend = f.read()               # the back end
         with open(os.path.join(out, "dashboard.json")) as f:
             return page, json.load(f)
 
@@ -47,7 +49,8 @@ class DashboardTests(unittest.TestCase):
         self.assertIn("A bot trading Pokémon cards with $1,000 of pretend money on real daily "
                       "prices, tracked against simply holding.", page)
         self.assertIn('href="https://github.com/Burgos0/pokemon-sniper"', page)
-        live_part, backtest_part = page.split("Backtest, not live results", 1)
+        self.assertNotIn("Backtest, not live results", page)   # not on the video page
+        live_part, backtest_part = self.backend.split("Backtest, not live results", 1)
         self.assertNotIn("+198.9%", live_part)
         self.assertIn("+198.9%", backtest_part)
         self.assertIn("Rule B", backtest_part)
@@ -78,12 +81,26 @@ class DashboardTests(unittest.TestCase):
         self.assertNotIn("<b>Pikachu</b>", page.split('id="dashboard-data"')[0])
         self.assertIn("https://www.tcgplayer.com/product/5", page)
         self.assertIn("take profit", page)
-        # The signals list and the rule scoreboard are not on the page; the
-        # rule key sits under the open positions instead.
-        for gone in ("Today's signals", "Rule scoreboard", "2 already held from this set"):
-            self.assertNotIn(gone, page)
-        self.assertIn("Rule B = sealed lead", page)
+        # The video page is the clean one: no signals, scoreboard, rule key,
+        # data health, backtest or rule column, and no link to the back end.
+        visible = page.split('id="dashboard-data"')[0]
+        for gone in ("Today's signals", "Rule scoreboard", "2 already held from this set",
+                     "Rule B = sealed lead", "Data health", "Room to buy", "Stop at",
+                     "Sell levels", "<th>Rule</th>", "backend.html", "noindex"):
+            self.assertNotIn(gone, visible)
         self.assertEqual(len(data["live"]["signals"]), 1)     # still in dashboard.json
+        # The back end has all of it, escaped the same way.
+        back = self.backend.split('id="dashboard-data"')[0]
+        for there in ("Today's signals", "Rule scoreboard", "2 already held from this set",
+                      "Rule B = sealed lead", "Data health", "Room to buy", "Sell levels", "1 of 10",
+                      "$960.00 (96% of the account)", "<th>Rule</th>", "noindex",
+                      'href="index.html"', "&lt;b&gt;Pikachu&lt;/b&gt;", "take profit"):
+            self.assertIn(there, back)
+        self.assertNotIn("<b>Pikachu</b>", back)
+        # Sell levels for the $40 card whose peak is $44: stop at $32, trailing
+        # stop not armed until $48, 50 of the 60 days left.
+        for level in ("$32.00", "arms at $48.00", ">50<"):
+            self.assertIn(level, back)
         self.assertIn("+10.0%", page)  # 40 -> 44
 
     def test_daily_values_are_a_table_until_there_is_enough_history_for_a_graph(self):
@@ -104,6 +121,29 @@ class DashboardTests(unittest.TestCase):
         self.assertIn("Equity curve", html)
         self.assertNotIn("<table", html)
         self.assertNotIn("<canvas", dash.equity_section(long[:-1]))
+
+    def test_sell_levels_shown_on_the_back_end_match_the_sell_rules(self):
+        levels = engine.exit_levels(100.0, 130.0, 10)
+        self.assertAlmostEqual(levels["stop_price"], 80.0)
+        self.assertAlmostEqual(levels["trail_price"], 117.0)      # 10% under the $130 peak
+        self.assertEqual(levels["days_left"], config.TIME_STOP_DAYS - 10)
+        self.assertEqual(engine._exit_reason(116.99, 100.0, 130.0, 10)[0], "trailing_stop")
+        self.assertIsNone(engine._exit_reason(117.01, 100.0, 130.0, 10)[0])
+        self.assertEqual(engine._exit_reason(80.0, 100.0, 100.0, 10)[0], "hard_stop")
+        self.assertIsNone(engine._exit_reason(80.01, 100.0, 100.0, 10)[0])
+        # Up 19%: the trailing stop is not armed yet; it arms at +20%.
+        self.assertIsNone(engine.exit_levels(100.0, 119.0, 10)["trail_price"])
+        self.assertAlmostEqual(engine.exit_levels(100.0, 119.0, 10)["trail_arms_at"], 120.0)
+        self.assertIsNotNone(engine.exit_levels(100.0, 120.0, 10)["trail_price"])
+        self.assertEqual(engine.exit_levels(100.0, 100.0, 999)["days_left"], 0)
+
+    def test_room_to_buy_counts_slots_cash_and_sets_at_the_limit(self):
+        held = [{"set_name": "A"}, {"set_name": "A"}, {"set_name": "B"}]
+        room = dash.limits(400.0, 1000.0, held)
+        self.assertEqual((room["slots_used"], room["slots_max"]), (3, config.MAX_OPEN_POSITIONS))
+        self.assertEqual(room["sets_at_cap"], ["A"])
+        self.assertAlmostEqual(room["cash_share"], 0.4)
+        self.assertEqual(room["max_position"], 200.0)
 
     def test_no_daily_values_before_the_first_trading_day(self):
         html = dash.equity_section([])
@@ -156,7 +196,8 @@ class DashboardTests(unittest.TestCase):
         self.assertIn("Version 2.0. Not started yet", page)
         self.assertIn("Earlier versions", page)
         self.assertIn("-54.5%", page.replace("\u2212", "-").replace("−", "-"))
-        self.assertIn("within 85% to 110% of its market price", page)
+        self.assertIn("within 85% to 110% of its market price", self.backend)
+        self.assertIn("Earlier versions", self.backend)
 
     def test_no_earlier_versions_section_without_an_earlier_account(self):
         page, data = self.build()

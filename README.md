@@ -59,6 +59,22 @@ Each version trades its own account (`LIVE_ACCOUNT`) from a fresh $1,000.
 Version 1.0's account stays in the ledger exactly as it ended and is shown on
 the dashboard under "Earlier versions".
 
+## Two pages: video and back end
+
+`scripts/build_dashboard.py` writes two pages from the same data.
+
+- `site/index.html` is the **video page**: totals, daily value, open
+  positions, closed trades and earlier versions. Nothing else, so it is clean
+  on screen. It does not link to the back end.
+- `site/backend.html` is the **back end**: everything on the video page plus
+  room to buy (slots, idle cash, sets at the per-set limit), each card's sell
+  levels, today's signals, the rule scoreboard, data health and the backtest.
+  Address: `https://burgos0.github.io/pokemon-sniper/backend.html`.
+
+"Back end" means off camera, not secret: both files are public on the site.
+To move a section between the pages, edit `render_live` in
+`scripts/build_dashboard.py`.
+
 ## Deal scanner (off for now)
 
 **Switched off on 2026-12-24.** The project is TCGplayer paper trading first,
