@@ -5,6 +5,10 @@ real daily TCGplayer prices (via [TCGCSV](https://tcgcsv.com)), never buys
 anything real, and publishes everything to one dashboard page.
 Paper trading. Returns before fees.
 
+**New here? Read the guide:** [`docs/Pokemon-Sniper-guide.pdf`](docs/Pokemon-Sniper-guide.pdf)
+(six pages: how it works, the rules, the results, the code map and what to
+build next; written 2026-12-25 for version 2.1).
+
 See [`SNIPER_BUILD_SPEC.md`](SNIPER_BUILD_SPEC.md) for the full spec.
 
 ## Setup
@@ -58,6 +62,28 @@ Version 2.0 changes three things, all in `sniper/config.py`:
 Each version trades its own account (`LIVE_ACCOUNT`) from a fresh $1,000.
 Version 1.0's account stays in the ledger exactly as it ended and is shown on
 the dashboard under "Earlier versions".
+
+## Version 2.1: up to 30 cards
+
+Version 2.1 (2026-12-26) raises `MAX_OPEN_POSITIONS` from 10 to 30. Nothing
+else changes, and it keeps version 2.0's account.
+
+Why: with 10 slots about half the money sat idle. Replayed over the price
+history with only this number changed:
+
+| Most cards held | Beats holding (20 rolling one-year windows) | Median lead | Cash idle |
+|---|---|---|---|
+| 10 | 16 of 20 | +16.8 pts | 18% |
+| 20 | 17 of 20 | +21.3 pts | 6% |
+| 30 | 17 of 20 | +29.7 pts | 4% |
+| 40 or 100 | same as 30 | same as 30 | 4% |
+
+Above 30 nothing changes in a one-year window: a $1,000 account is out of
+cash by then. Raising the per-set limit from 2 to 3 or 4 did not help
+consistently, so it stays at 2. Worst drawdown is about the same (-10% to
+-11%). The bot sells about 100 times a year instead of 56, which is free on
+paper and would not be with real fees. This number was picked on the same
+history the other rules were tuned on, so treat the gain as optimistic.
 
 ## Two pages: video and back end
 

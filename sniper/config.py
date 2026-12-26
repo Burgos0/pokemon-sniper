@@ -69,7 +69,7 @@ MIN_PRICE_CHANGES = 2             # market price must move on 2+ separate days (
 MAX_LISTING_TO_MARKET = 2.0       # cheapest listing > 2x market = thin market, price is stale/erratic
 
 # --- Paper trading (milestone 4) -------------------------------------------
-VERSION = "2.0"
+VERSION = "2.1"   # 2.1 (2026-12-26): holds up to 30 cards, 10 before. Same account as 2.0.
 # Each version trades its own account with a fresh bankroll. Older accounts
 # stay in the ledger untouched, so their record is never rewritten.
 LIVE_ACCOUNT = "live_v2"
@@ -81,7 +81,11 @@ SNIPER_DB_PATH = "data/sniper.db"      # live ledger
 BACKTEST_DB_PATH = "data/backtest.db"  # backtest ledgers; never the live one
 STARTING_BANKROLL = 1000.00
 MAX_POSITION_FRACTION = 0.20  # of the starting bankroll per position ($200)
-MAX_OPEN_POSITIONS = 10
+# 30 since version 2.1 (10 before). With $1,000 the bot runs out of cash at
+# about 30 cards, so above this the limit no longer binds. Over 20 rolling
+# one-year backtests, 30 beat holding in 17 (10: 16) with a median lead of
+# 29.7 points (10: 16.8) and about 4% of the cash idle (10: 18%).
+MAX_OPEN_POSITIONS = 30
 MAX_POSITIONS_PER_SET = 2
 # One copy per card. A "card" is a (product_id, printing) identity, the same
 # identity used everywhere else, so a Holofoil and a Reverse Holofoil of one

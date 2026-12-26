@@ -282,8 +282,10 @@ class StepTests(EngineTestBase):
         self.assertIn("insufficient_cash", self.skips(conn))
 
     def test_max_positions_and_one_copy_per_card(self):
-        self.cards({p: 25 + p / 10 for p in range(1, 16)}, n=41)
-        conn = self.step(list(range(1, 16)))
+        # Five more signals than there are slots, all cheap enough to afford.
+        pids = list(range(1, config.MAX_OPEN_POSITIONS + 6))
+        self.cards({p: 21 + p / 10 for p in pids}, n=41)
+        conn = self.step(pids)
         self.assertEqual(conn.execute("SELECT COUNT(*) FROM positions").fetchone()[0],
                          config.MAX_OPEN_POSITIONS)
         self.assertIn("max_positions", self.skips(conn))

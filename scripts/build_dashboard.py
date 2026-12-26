@@ -30,7 +30,7 @@ from sniper import config, engine
 ACCOUNT = config.LIVE_ACCOUNT
 WINDOW_LABELS = {"full": "Full period", "first_half": "First half", "second_half": "Second half",
                  "2024": "2024", "2025": "2025", "2026": "2026"}
-SKIP_LABELS = {"already_held": "Already held", "max_positions": "10 positions open",
+SKIP_LABELS = {"already_held": "Already held", "max_positions": f"{config.MAX_OPEN_POSITIONS} cards already held",
                "max_per_set": "2 already held from this set", "insufficient_cash": "Not enough cash",
                "over_position_limit": "Over $200 position limit", "sold_today": "Sold today"}
 
@@ -282,7 +282,8 @@ def header_section(p, backend):
 RULE_KEY = (f"Rule B = sealed lead (set's box up 10%+ in 30 days); C = bottoming (flat after a "
             f"20%+ drop, then turning up). Since version 2.0 a card is only tradeable while its "
             f"cheapest listing is within {config.UNIVERSE_LOW_MIN_RATIO:.0%} to "
-            f"{config.UNIVERSE_LOW_MAX_RATIO:.0%} of its market price.")
+            f"{config.UNIVERSE_LOW_MAX_RATIO:.0%} of its market price. Since version 2.1 "
+            f"(2026-12-26) the bot holds up to {config.MAX_OPEN_POSITIONS} cards; before that, 10.")
 
 
 def positions_section(live, backend):

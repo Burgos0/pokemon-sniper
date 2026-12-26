@@ -104,7 +104,8 @@ class DashboardTests(unittest.TestCase):
         # The back end has all of it, escaped the same way.
         back = self.backend.split('id="dashboard-data"')[0]
         for there in ("Today's signals", "Rule scoreboard", "2 already held from this set",
-                      "Rule B = sealed lead", "Data health", "Room to buy", "Sell levels", "1 of 10",
+                      "Rule B = sealed lead", "Data health", "Room to buy", "Sell levels",
+                      f"1 of {config.MAX_OPEN_POSITIONS}", "holds up to 30 cards",
                       "$960.00 (96% of the account)", "<th>Rule</th>", "noindex",
                       'href="index.html"', "&lt;b&gt;Pikachu&lt;/b&gt;", "take profit"):
             self.assertIn(there, back)
@@ -201,7 +202,7 @@ class DashboardTests(unittest.TestCase):
         conn.close()
         page, data = self.build("sniper.db")
         self.assertEqual(config.LIVE_ACCOUNT, "live_v2")
-        self.assertEqual(data["version"], "2.0")
+        self.assertEqual(data["version"], config.VERSION)
         self.assertFalse(data["live"]["started"])                # v2 has not traded yet
         self.assertEqual(data["live"]["total"], 1000.0)
         (old,) = data["retired"]
@@ -209,7 +210,7 @@ class DashboardTests(unittest.TestCase):
                          ("1.0", "2026-11-23", "2026-12-23", 455.03))
         self.assertAlmostEqual(old["return"], -0.54497)
         self.assertAlmostEqual(old["benchmark_return"], -0.05978)
-        self.assertIn("Version 2.0. Not started yet", page)
+        self.assertIn(f"Version {config.VERSION}. Not started yet", page)
         # Earlier versions are on the back end only.
         self.assertNotIn("Earlier versions", page.split('id="dashboard-data"')[0])
         self.assertIn("-54.5%", self.backend.replace("\u2212", "-").replace("−", "-"))
