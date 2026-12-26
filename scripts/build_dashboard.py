@@ -281,7 +281,7 @@ def header_section(p, backend):
              '\n  <p class="badge">Paper trading. Returns before fees.</p>' if backend else "")
     return f"""
 <header class="top">
-  <h1>Pokémon Sniper</h1>{intro}
+  <h1>{esc(config.SITE_TITLE)}</h1>{intro}
   <p class="status">{status}</p>{backend_note}{deals_link}
   <div class="stats">{boxes}</div>
 </header>"""
@@ -530,7 +530,7 @@ CHART_JS = """
 def render_html(payload, backend=False):
     """One page. backend=False: the video page. True: the back end, with the backtest."""
     data = json.dumps(payload, default=str).replace("</", "<\\/")
-    title = "Pokémon Sniper back end" if backend else "Pokémon Sniper"
+    title = f"{config.SITE_TITLE} back end" if backend else config.SITE_TITLE
     robots = '\n<meta name="robots" content="noindex">' if backend else ""
     return f"""<!doctype html>
 <html lang="en">

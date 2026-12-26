@@ -61,6 +61,12 @@ class DashboardTests(unittest.TestCase):
         for there in ("<h2>Inventory</h2>", "<h2>Cards Sold</h2>", "Bot vs equal-weight benchmark"):
             self.assertIn(there, self.backend)
         self.assertIn('href="https://github.com/Burgos0/pokemon-sniper"', page)
+        # Both pages carry the project name, at the top and in the browser tab.
+        for html in (page, self.backend):
+            self.assertIn("<h1>Project S.N.I.P.E.R</h1>", html)
+            self.assertNotIn("<h1>Pokémon Sniper</h1>", html)
+        self.assertIn("<title>Project S.N.I.P.E.R</title>", page)
+        self.assertIn("<title>Project S.N.I.P.E.R back end</title>", self.backend)
         self.assertNotIn("Backtest, not live results", page)   # not on the video page
         live_part, backtest_part = self.backend.split("Backtest, not live results", 1)
         self.assertNotIn("+198.9%", live_part)

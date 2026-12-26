@@ -195,6 +195,8 @@ CARD_IMAGE_URL = "https://tcgplayer-cdn.tcgplayer.com/product/{product_id}_200w.
 # has no schedule (see .github/workflows/deals.yml for how to switch it on).
 DEALS_ENABLED = False
 SITE_URL = "https://burgos0.github.io/pokemon-sniper"
+# The name shown at the top of both pages and in the browser tab.
+SITE_TITLE = "Project S.N.I.P.E.R"
 
 # Dashboard: with fewer live days than this, the bot's and the benchmark's
 # daily values are shown as a table. A line graph of a handful of points says
