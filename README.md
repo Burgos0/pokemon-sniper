@@ -63,11 +63,12 @@ the dashboard under "Earlier versions".
 
 `scripts/build_dashboard.py` writes two pages from the same data.
 
-- `site/index.html` is the **video page**: totals, daily value, open
-  positions, closed trades and earlier versions. Nothing else, so it is clean
-  on screen. It does not link to the back end.
+- `site/index.html` is the **video page**: totals, daily value, Inventory
+  (open positions) and Cards Sold (closed trades). No intro text or
+  explanations, so it is clean on screen. It does not link to the back end.
+  Its footer still says it is paper trading.
 - `site/backend.html` is the **back end**: everything on the video page plus
-  room to buy (slots, idle cash, sets at the per-set limit), each card's sell
+  the intro and explanations, earlier versions, room to buy (slots, idle cash, sets at the per-set limit), each card's sell
   levels, today's signals, the rule scoreboard, data health and the backtest.
   Address: `https://burgos0.github.io/pokemon-sniper/backend.html`.
 

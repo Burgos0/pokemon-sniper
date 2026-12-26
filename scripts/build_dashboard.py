@@ -2,9 +2,10 @@
 and site/deals.html.
 
 Two pages from the same data:
-  index.html    the video page: totals, daily value, positions, trades,
-                earlier versions. Nothing else, so it is clean on screen.
-  backend.html  the back end: everything on the video page plus limits, sell
+  index.html    the video page: totals, daily value, inventory, cards sold.
+                Nothing else, so it is clean on screen.
+  backend.html  the back end: everything on the video page plus the intro
+                and explanations, earlier versions, limits, sell
                 levels per position, today's signals, the rule scoreboard,
                 data health and the backtest. Not linked from the video page.
 Both are public files on the site; "back end" means off camera, not secret.
@@ -208,16 +209,23 @@ def signed_money(x):
     return f"{'-' if x < 0 else '+'}${abs(x):,.2f}"
 
 
-def equity_section(equity):
+def equity_section(equity, backend=True):
     """
     The bot's and the benchmark's value by day: a table while the record is
     short (config.EQUITY_GRAPH_MIN_DAYS), the line graph once it is long enough.
     `equity` is [[date, bot_total, benchmark_total], ...], oldest first.
+    The explanation under the title is shown on the back end only.
     """
-    hint = ("Bot vs equal-weight benchmark of the 20 most expensive tradeable cards, "
-            "both from $1,000.")
-    if len(equity) >= config.EQUITY_GRAPH_MIN_DAYS:
-        return (f'<section><h2>Equity curve</h2><p class="hint">{hint}</p><div class="chart">'
+    graph = len(equity) >= config.EQUITY_GRAPH_MIN_DAYS
+    hint = ""
+    if backend:
+        hint = ("Bot vs equal-weight benchmark of the 20 most expensive tradeable cards, "
+                "both from $1,000.")
+        if not graph:
+            hint += f" A line graph replaces this table after {config.EQUITY_GRAPH_MIN_DAYS} days of history."
+        hint = f'<p class="hint">{hint}</p>'
+    if graph:
+        return (f'<section><h2>Equity curve</h2>{hint}<div class="chart">'
                 '<canvas id="equity" aria-label="Bot vs benchmark value"></canvas></div></section>')
     rows = []
     for day, bot, bench in equity:
@@ -227,8 +235,7 @@ def equity_section(equity):
     rows.reverse()   # newest day first
     body = table(["Date", "Bot", "Benchmark", "Bot lead"], rows,
                  "The daily values start on the first live trading day.", numeric=(1, 2, 3))
-    return (f'<section class="daily tight"><h2>Daily value</h2><p class="hint">{hint} A line graph replaces '
-            f'this table after {config.EQUITY_GRAPH_MIN_DAYS} days of history.</p>{body}</section>')
+    return f'<section class="daily tight"><h2>Daily value</h2>{hint}{body}</section>'
 
 
 def table(headers, rows, empty, numeric=()):
@@ -261,11 +268,12 @@ def header_section(p, backend):
              ("Last update", esc(live["last_date"] or "–"), "")]
     boxes = "".join(f'<div class="stat"><div class="label">{esc(k)}</div>'
                     f'<div class="value"{t}>{v}</div></div>' for k, v, t in stats)
+    intro = ('\n  <p class="tagline">A bot trading Pokémon cards with $1,000 of pretend money on '
+             'real daily prices, tracked against simply holding.</p>'
+             '\n  <p class="badge">Paper trading. Returns before fees.</p>' if backend else "")
     return f"""
 <header class="top">
-  <h1>Pokémon Sniper</h1>
-  <p class="tagline">A bot trading Pokémon cards with $1,000 of pretend money on real daily prices, tracked against simply holding.</p>
-  <p class="badge">Paper trading. Returns before fees.</p>
+  <h1>Pokémon Sniper</h1>{intro}
   <p class="status">{status}</p>{backend_note}{deals_link}
   <div class="stats">{boxes}</div>
 </header>"""
@@ -288,8 +296,8 @@ def positions_section(live, backend):
         rows.append(row + [esc(x["rule"])] if backend else row)
     headers = ["Card", "Set", "Printing", "Bought", "Buy price", "Current", "Change", "Days"]
     hint = f'<p class="hint">{RULE_KEY}</p>' if backend else ""
-    return (f'<section class="tight"><h2>Open positions</h2>'
-            f'{table(headers + ["Rule"] if backend else headers, rows, "No open positions.", numeric=(4, 5, 6, 7))}'
+    return (f'<section class="tight"><h2>Inventory</h2>'
+            f'{table(headers + ["Rule"] if backend else headers, rows, "No cards in inventory.", numeric=(4, 5, 6, 7))}'
             f'{hint}</section>')
 
 
@@ -301,7 +309,7 @@ def sell_levels_section(live):
              else f'arms at {money(x["trail_arms_at"])}', str(x["days_left"])]
             for x in live["open_positions"]]
     return (f'<section class="tight"><h2>Sell levels</h2>'
-            f'{table(["Card", "Buy price", "Current", "Peak", "Stop at", "Trail stop", "Days left"], rows, "No open positions.", numeric=(1, 2, 3, 4, 5, 6))}'
+            f'{table(["Card", "Buy price", "Current", "Peak", "Stop at", "Trail stop", "Days left"], rows, "No cards in inventory.", numeric=(1, 2, 3, 4, 5, 6))}'
             f'<p class="hint">Stop at = sold if the price falls to {-config.HARD_STOP:.0%} under the '
             f'buy price. Trail stop = sold if the price falls {config.TRAIL_DROP:.0%} under its peak, '
             f'once the card has been up {config.TRAIL_ACTIVATE:.0%}. Days left = until the '
@@ -321,8 +329,8 @@ def closed_section(live, backend):
         rows.append(row)
     headers = ["Card", "Set", "Printing", "Bought", "Buy price", "Sold", "Sell price", "Return",
                "Days"] + (["Rule"] if backend else []) + ["Exit"]
-    return (f'<section class="tight"><h2>Closed trades</h2>'
-            f'{table(headers, rows, "No closed trades yet.", numeric=(4, 6, 7, 8))}</section>')
+    return (f'<section class="tight"><h2>Cards Sold</h2>'
+            f'{table(headers, rows, "No cards sold yet.", numeric=(4, 6, 7, 8))}</section>')
 
 
 def retired_section(p):
@@ -390,15 +398,14 @@ def render_live(p, backend=False):
     parts = [header_section(p, backend)]
     if backend:
         parts.append(limits_section(live))
-    parts += [equity_section(live["equity"]), positions_section(live, backend)]
+    parts += [equity_section(live["equity"], backend), positions_section(live, backend)]
     if backend:
         parts.append(sell_levels_section(live))
     parts.append(closed_section(live, backend))
     if backend:
         parts += [signals_section(live), scoreboard_section(live)]
-    parts.append(retired_section(p))
     if backend:
-        parts.append(health_section(p["health"]))
+        parts += [retired_section(p), health_section(p["health"])]
     return "\n".join(part for part in parts if part) + "\n"
 
 

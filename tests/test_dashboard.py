@@ -45,9 +45,21 @@ class DashboardTests(unittest.TestCase):
         self.assertFalse(data["live"]["started"])
         self.assertEqual(data["live"]["total"], 1000.0)
         self.assertIn("$1,000.00", page)
-        self.assertIn("Paper trading. Returns before fees.", page)
-        self.assertIn("A bot trading Pokémon cards with $1,000 of pretend money on real daily "
-                      "prices, tracked against simply holding.", page)
+        # The intro and the badge are on the back end only. The video page keeps
+        # the paper-trading line in its footer.
+        intro = ("A bot trading Pokémon cards with $1,000 of pretend money on real daily "
+                 "prices, tracked against simply holding.")
+        self.assertIn("Paper trading. Returns before fees.", self.backend)
+        self.assertIn(intro, self.backend)
+        visible = page.split('id="dashboard-data"')[0]
+        for gone in ("Paper trading. Returns before fees.", intro, "Bot vs equal-weight benchmark",
+                     "A line graph replaces this table", "Open positions", "Closed trades"):
+            self.assertNotIn(gone, visible)
+        for there in ("Paper trading, no real purchases", "<h2>Inventory</h2>",
+                      "<h2>Cards Sold</h2>", "No cards in inventory.", "No cards sold yet."):
+            self.assertIn(there, visible)
+        for there in ("<h2>Inventory</h2>", "<h2>Cards Sold</h2>", "Bot vs equal-weight benchmark"):
+            self.assertIn(there, self.backend)
         self.assertIn('href="https://github.com/Burgos0/pokemon-sniper"', page)
         self.assertNotIn("Backtest, not live results", page)   # not on the video page
         live_part, backtest_part = self.backend.split("Backtest, not live results", 1)
@@ -114,6 +126,10 @@ class DashboardTests(unittest.TestCase):
         self.assertIn("-$3.00", dash.equity_section([["2026-12-26", 990.0, 993.0]]))
         self.assertIn("+$4.85", html)      # day one: 1000.00 against 995.15
         self.assertIn(f"after {config.EQUITY_GRAPH_MIN_DAYS} days", html)
+        # The video page shows the same table without the explanation.
+        video = dash.equity_section(short, backend=False)
+        self.assertIn("+$2.67", video)
+        self.assertNotIn('class="hint"', video)
 
         long = [[f"2027-01-{d:02d}", 1000.0 + d, 1000.0] for d in range(1, config.EQUITY_GRAPH_MIN_DAYS + 1)]
         html = dash.equity_section(long)
@@ -194,15 +210,16 @@ class DashboardTests(unittest.TestCase):
         self.assertAlmostEqual(old["return"], -0.54497)
         self.assertAlmostEqual(old["benchmark_return"], -0.05978)
         self.assertIn("Version 2.0. Not started yet", page)
-        self.assertIn("Earlier versions", page)
-        self.assertIn("-54.5%", page.replace("\u2212", "-").replace("−", "-"))
+        # Earlier versions are on the back end only.
+        self.assertNotIn("Earlier versions", page.split('id="dashboard-data"')[0])
+        self.assertIn("-54.5%", self.backend.replace("\u2212", "-").replace("−", "-"))
         self.assertIn("within 85% to 110% of its market price", self.backend)
         self.assertIn("Earlier versions", self.backend)
 
     def test_no_earlier_versions_section_without_an_earlier_account(self):
         page, data = self.build()
         self.assertEqual(data["retired"], [])
-        self.assertNotIn("Earlier versions", page)
+        self.assertNotIn("Earlier versions", self.backend)
 
 
 if __name__ == "__main__":
