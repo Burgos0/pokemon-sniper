@@ -1,5 +1,5 @@
 {
-  "built_at": "2026-12-25 21:38 UTC",
+  "built_at": "2026-12-26 00:02 UTC",
   "starting_bankroll": 1000.0,
   "version": "2.0",
   "live": {
@@ -235,7 +235,7 @@
     "rows_stored": 15220,
     "sets": 222,
     "failed_sets": [],
-    "fetched_at": "2026-12-25T21:37:20Z",
+    "fetched_at": "2026-12-26T00:01:26Z",
     "recent_problems": []
   },
   "backtest": {
