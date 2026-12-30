@@ -231,7 +231,7 @@ class StepTests(EngineTestBase):
             self.world.series(pid, START, markets, lows and [lows.get(pid, 0.9) * m for m in markets])
         self.world.save()
 
-    def step(self, pids, day=None, conn=None, starting_cash=1000.0, last=None):
+    def step(self, pids, day=None, conn=None, starting_cash=1000.0, last=None, sell_fee=0.0):
         """Feed these cards as rule B signals on `day`, then step to `last` with no signals."""
         day = day or self.DAY
         last = last or day
@@ -245,9 +245,9 @@ class StepTests(EngineTestBase):
         signals = [rules.Signal("B", view.col[(p, "Holofoil")], p, "Holofoil",
                                 float(view.market[-1, view.col[(p, "Holofoil")]]), "test")
                    for p in pids]
-        engine.run_step(conn, "t", view, ctx, meta, signals=signals)
+        engine.run_step(conn, "t", view, ctx, meta, signals=signals, sell_fee=sell_fee)
         for d in panel_mod.calendar_days(rules.shift(day, 1), last) if last > day else []:
-            engine.run_step(conn, "t", panel.upto(d), ctx, meta, signals=[])
+            engine.run_step(conn, "t", panel.upto(d), ctx, meta, signals=[], sell_fee=sell_fee)
         return conn
 
     def skips(self, conn):
@@ -272,6 +272,26 @@ class StepTests(EngineTestBase):
                 self.assertEqual(price, max(market, low) if side == "buy" else market)
         self.assertEqual([(p, s, price) for _, p, s, price in trades],
                          [(1, "buy", 55.0), (2, "buy", 40.4), (1, "sell", 40.0), (2, "sell", 30.0)])
+
+    def test_sell_fee_cuts_sale_proceeds_but_not_buys_or_exit_rules(self):
+        self.world.product(1)
+        # Bought at 50.50, then down to 40.00: past the -20% stop on the market price.
+        self.world.series(1, START, wiggle(50, 40) + [40.0])
+        self.world.save()
+        results = {}
+        for fee in (0.0, 0.10):
+            self.ledger_db = os.path.join(self.tmp.name, f"ledger_{fee}.db")
+            conn = self.step([1], last=rules.shift(START, 40), sell_fee=fee)
+            trades = conn.execute("SELECT side, price, return_pct FROM trades ORDER BY id").fetchall()
+            cash = conn.execute("SELECT cash FROM accounts").fetchone()[0]
+            results[fee] = (trades, cash)
+        (free, free_cash), (paid, paid_cash) = results[0.0], results[0.10]
+        self.assertEqual([(s, p) for s, p, _ in free], [("buy", 50.5), ("sell", 40.0)])
+        self.assertEqual([(s, p) for s, p, _ in paid], [("buy", 50.5), ("sell", 40.0)])
+        self.assertAlmostEqual(free_cash, 1000 - 50.5 + 40.0)
+        self.assertAlmostEqual(paid_cash, 1000 - 50.5 + 36.0)
+        self.assertAlmostEqual(free[1][2], 40.0 / 50.5 - 1)
+        self.assertAlmostEqual(paid[1][2], 36.0 / 50.5 - 1)
 
     def test_cash_never_negative(self):
         self.cards({**{p: 190 + p / 10 for p in range(1, 6)},     # ~$955 of cards
@@ -421,7 +441,45 @@ class BenchmarkTests(EngineTestBase):
         self.assertEqual(held, set(range(1, 21)))   # 21 is the priciest, but its ask is 25% over
 
 
+class BacktestFeeReportTests(unittest.TestCase):
+    def test_unsold_cards_and_benchmark_are_both_valued_after_the_fee(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        conn = engine.init_ledger(os.path.join(tmp.name, "ledger.db"))
+        engine.open_account(conn, "w", "2025-01-01")
+        with conn:
+            # date, fetched, cash, positions_value, total, benchmark_total, open, stale x2
+            conn.executemany("INSERT INTO equity_history VALUES ('w', ?, 1, ?, ?, ?, ?, 1, 0, 0)",
+                             [("2025-01-01", 1000.0, 0.0, 1000.0, 1000.0),
+                              ("2025-01-02", 400.0, 800.0, 1200.0, 1100.0)])
+            conn.execute("INSERT INTO trades (account, date, product_id, printing, side, price, "
+                         "rule, reason, buy_date, buy_price, return_pct, hold_days) VALUES "
+                         "('w', '2025-01-02', 1, 'Holofoil', 'sell', 100.0, 'B', 'time_stop', '2025-01-01', "
+                         "80.0, 0.125, 1)")
+        w = backtest.window_report(conn, "w", "2025-01-01", "2025-01-02", sell_fee=0.10)
+        self.assertAlmostEqual(w["bot_end_after_fee"], 400.0 + 800.0 * 0.9)
+        self.assertAlmostEqual(w["benchmark_end_after_fee"], 1100.0 * 0.9)
+        self.assertAlmostEqual(w["benchmark_end"], 1100.0)          # holding, unsold
+        self.assertAlmostEqual(w["excess_return_after_fee"], (1120.0 - 990.0) / 1000)
+        self.assertEqual(w["sells"], 1)
+        self.assertAlmostEqual(w["avg_return_per_sell"], 0.125)
+        self.assertAlmostEqual(w["rules"]["B"]["realized_pnl"], 100.0 * 0.9 - 80.0)
+        self.assertAlmostEqual(w["idle_cash_share"], (1.0 + 400.0 / 1200.0) / 2)
+        conn.close()
+
+
 class BacktestWindowTests(unittest.TestCase):
+    def test_rolling_windows_are_twelve_months_a_month_apart(self):
+        windows = backtest.rolling_windows("2024-02-08", "2026-12-29")
+        self.assertEqual(len(windows), config.BACKTEST_ROLLING_WINDOWS)
+        spans = list(windows.values())
+        self.assertEqual(spans[0], ("2024-04-07", "2025-04-06"))
+        self.assertEqual(spans[1], ("2024-05-07", "2025-05-06"))
+        self.assertEqual(spans[-1], ("2025-11-07", "2026-11-06"))
+        self.assertEqual(backtest.add_months("2024-01-31", 1), "2024-02-29")
+        # A window that would run past the last price date is left out.
+        self.assertEqual(len(backtest.rolling_windows("2024-02-08", "2026-01-01")), 9)
+
     def test_windows_start_after_warmup_and_split_in_half(self):
         windows = backtest.build_windows("2024-02-08", "2026-11-20")
         self.assertEqual(windows["full"], ("2024-04-07", "2026-11-20"))

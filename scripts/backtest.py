@@ -6,8 +6,14 @@ fresh with $1,000 for both the bot and the benchmark. Signals for a day are
 computed once, from prices dated on or before that day, and fed to every
 window open on that day. Thresholds come from sniper/config.py unchanged.
 
-Writes data/backtest_report.json and data/backtest_report.md.
+--sell-fee (default config.SELL_FEE_RATE, 0) charges a selling fee on every
+sale, and the report also values each window's unsold cards and the holding
+benchmark as if sold at that fee. --rolling adds the rolling 12-month windows.
+
+Writes data/backtest_report.json and data/backtest_report.md (with a suffix
+for --rules, --sell-fee and --rolling runs).
 """
+import calendar
 import argparse
 import json
 import os
@@ -45,7 +51,32 @@ def build_windows(data_start, end, warmup=config.BACKTEST_WARMUP_DAYS):
     return windows
 
 
-def run(prices_db, ledger_db, windows, only_rules=None, log=print):
+def add_months(day, months):
+    """The same day of the month `months` later (clamped to the month's end)."""
+    y, m, d = (int(x) for x in day.split("-"))
+    y, m = divmod(y * 12 + m - 1 + months, 12)
+    m += 1
+    return f"{y:04d}-{m:02d}-{min(d, calendar.monthrange(y, m)[1]):02d}"
+
+
+def rolling_windows(data_start, end, count=config.BACKTEST_ROLLING_WINDOWS,
+                    warmup=config.BACKTEST_WARMUP_DAYS):
+    """
+    `count` 12-month windows as {name: (first_day, last_day)}: the first starts
+    on the first trading day, each next one a month later. Windows that would
+    run past `end` are left out.
+    """
+    start = rules.shift(data_start, warmup - 1)
+    windows = {}
+    for k in range(count):
+        first = add_months(start, k)
+        last = rules.shift(add_months(first, 12), -1)
+        if last <= end:
+            windows[f"roll_{first}"] = (first, last)
+    return windows
+
+
+def run(prices_db, ledger_db, windows, only_rules=None, log=print, sell_fee=0.0):
     data_start = fetch_range(prices_db)[0]
     end = max(last for _, last in windows.values())
     meta = panel_mod.Metadata.load(prices_db)
@@ -72,7 +103,8 @@ def run(prices_db, ledger_db, windows, only_rules=None, log=print):
             signals = [s for s in signals if s.rule in only_rules]
         for name, (first, last) in windows.items():
             if first <= day <= last:
-                engine.run_step(conn, name, view, ctx, meta, signals=signals)
+                engine.run_step(conn, name, view, ctx, meta, signals=signals,
+                                sell_fee=sell_fee)
         if day.endswith("-01"):
             log(f"  {day}: {len(signals)} signals ({time.time() - t0:.0f}s)")
     conn.close()
@@ -85,10 +117,11 @@ def _stats(values):
             statistics.median(values) if values else None)
 
 
-def window_report(conn, account, first, last):
+def window_report(conn, account, first, last, sell_fee=0.0):
     equity = conn.execute(
-        "SELECT date, total, benchmark_total, fetched, stale_positions, stale_benchmark "
-        "FROM equity_history WHERE account = ? ORDER BY date", (account,)).fetchall()
+        "SELECT date, total, benchmark_total, fetched, stale_positions, stale_benchmark, "
+        "cash, positions_value FROM equity_history WHERE account = ? ORDER BY date",
+        (account,)).fetchall()
     bench = {d: b for d, _, b, *_ in equity}
     start_total = config.STARTING_BANKROLL
     end_total, end_bench = equity[-1][1], equity[-1][2]
@@ -103,8 +136,9 @@ def window_report(conn, account, first, last):
     per_rule = {}
     for rule in config.RULE_PRIORITY:
         sells = conn.execute(
-            "SELECT buy_date, date, return_pct, hold_days, price - buy_price FROM trades "
-            "WHERE account = ? AND side = 'sell' AND rule = ?", (account, rule)).fetchall()
+            "SELECT buy_date, date, return_pct, hold_days, price * (1 - ?) - buy_price "
+            "FROM trades WHERE account = ? AND side = 'sell' AND rule = ?",
+            (sell_fee, account, rule)).fetchall()
         rets = [r for _, _, r, _, _ in sells]
         rel = [r - (bench[s] / bench[b] - 1) for b, s, r, _, _ in sells]
         avg, med = _stats(rets)
@@ -137,10 +171,26 @@ def window_report(conn, account, first, last):
     open_value = conn.execute(
         "SELECT positions_value, open_positions FROM equity_history WHERE account = ? AND date = ?",
         (account, last)).fetchone()
+    sells = [r for (r,) in conn.execute(
+        "SELECT return_pct FROM trades WHERE account = ? AND side = 'sell'", (account,))]
+    end_cash, end_positions = equity[-1][6], equity[-1][7]
+    # As if every unsold card (the bot's and the benchmark's) were sold at the fee.
+    bot_after_fee = end_cash + end_positions * (1 - sell_fee)
+    bench_after_fee = end_bench * (1 - sell_fee)
     return {
         "window": [first, last],
+        "sell_fee": sell_fee,
+        "bot_end_after_fee": bot_after_fee,
+        "bot_return_after_fee": bot_after_fee / start_total - 1,
+        "benchmark_end_after_fee": bench_after_fee,
+        "benchmark_return_after_fee": bench_after_fee / start_total - 1,
+        "excess_return_after_fee": (bot_after_fee - bench_after_fee) / start_total,
+        "sells": len(sells),
+        "avg_return_per_sell": statistics.mean(sells) if sells else None,
+        # Average share of the account sitting in cash, day by day.
+        "idle_cash_share": statistics.mean(e[6] / e[1] for e in equity if e[1] > 0),
         "days": len(equity),
-        "no_fetch_days": [d for d, _, _, f, _, _ in equity if not f],
+        "no_fetch_days": [e[0] for e in equity if not e[3]],
         "bot_end": end_total,
         "bot_return": end_total / start_total - 1,
         "benchmark_end": end_bench,
@@ -157,9 +207,10 @@ def window_report(conn, account, first, last):
     }
 
 
-def build_report(ledger_db, windows):
+def build_report(ledger_db, windows, sell_fee=0.0):
     with sqlite3.connect(ledger_db) as conn:
-        report = {name: window_report(conn, name, *span) for name, span in windows.items()}
+        report = {name: window_report(conn, name, *span, sell_fee=sell_fee)
+                  for name, span in windows.items()}
         boxes = conn.execute("SELECT kind, COUNT(*) FROM rule_b_boxes GROUP BY kind").fetchall()
     return {"windows": report, "rule_b_boxes": dict(boxes)}
 
@@ -176,6 +227,18 @@ def to_markdown(report):
         out.append(f"| {name} | {w['window'][0]} .. {w['window'][1]} | {_pct(w['bot_return'])} | "
                    f"{_pct(w['benchmark_return'])} | {w['excess_return'] * 100:+.1f} pts | "
                    f"{_pct(w['bot_max_drawdown'])} | {_pct(w['benchmark_max_drawdown'])} |")
+    fee = next(iter(report["windows"].values()), {}).get("sell_fee", 0.0)
+    out += ["", f"## Valued as if sold at a {fee:.0%} selling fee", "",
+            "Every sale paid the fee. At the end of each window the bot's unsold cards and "
+            "the holding benchmark are both valued as if sold at the fee.", "",
+            "| Window | Bot | Holding (sold) | Holding (unsold) | Bot vs holding | Sells "
+            "| Avg per sell | Cash idle |",
+            "|---|---|---|---|---|---|---|---|"]
+    for name, w in report["windows"].items():
+        out.append(f"| {name} | {_pct(w['bot_return_after_fee'])} | "
+                   f"{_pct(w['benchmark_return_after_fee'])} | {_pct(w['benchmark_return'])} | "
+                   f"{w['excess_return_after_fee'] * 100:+.1f} pts | {w['sells']} | "
+                   f"{_pct(w['avg_return_per_sell'])} | {w['idle_cash_share']:.0%} |")
     for name, w in report["windows"].items():
         out += ["", f"## {name} ({w['window'][0]} .. {w['window'][1]})", "",
                 "| Rule | Closed | Win rate | Avg return | Median | Avg hold | Avg vs benchmark "
@@ -208,17 +271,29 @@ def main(argv=None):
     parser.add_argument("--report-only", action="store_true")
     parser.add_argument("--rules", help="diagnostic: only these rules can buy, e.g. B "
                         "(writes data/backtest_<rules>.db and its own report)")
+    parser.add_argument("--sell-fee", type=float, default=config.SELL_FEE_RATE,
+                        help="share of each sale price lost to fees, e.g. 0.10")
+    parser.add_argument("--rolling", action="store_true",
+                        help=f"also run the {config.BACKTEST_ROLLING_WINDOWS} rolling "
+                        "12-month windows")
     args = parser.parse_args(argv)
     suffix = ""
     if args.rules:
-        suffix = "_" + args.rules
-        if args.ledger_db == config.BACKTEST_DB_PATH:
-            args.ledger_db = config.BACKTEST_DB_PATH.replace(".db", f"{suffix}.db")
+        suffix += "_" + args.rules
+    if args.sell_fee:
+        suffix += f"_fee{args.sell_fee * 100:g}"
+    if args.rolling:
+        suffix += "_rolling"
+    if suffix and args.ledger_db == config.BACKTEST_DB_PATH:
+        args.ledger_db = config.BACKTEST_DB_PATH.replace(".db", f"{suffix}.db")
     data_start, end = fetch_range(args.prices_db)
     windows = build_windows(data_start, end)
+    if args.rolling:
+        windows.update(rolling_windows(data_start, end))
     if not args.report_only:
-        run(args.prices_db, args.ledger_db, windows, only_rules=set(args.rules or ""))
-    report = build_report(args.ledger_db, windows)
+        run(args.prices_db, args.ledger_db, windows, only_rules=set(args.rules or ""),
+            sell_fee=args.sell_fee)
+    report = build_report(args.ledger_db, windows, sell_fee=args.sell_fee)
     with open(REPORT_JSON.format(suffix=suffix), "w") as f:
         json.dump(report, f, indent=2)
     md = to_markdown(report)

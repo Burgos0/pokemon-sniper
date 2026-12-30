@@ -173,6 +173,15 @@ BENCHMARK_SIZE = 20  # equal-weight, fractional shares, never traded
 # Trading starts this many days into the price history, so the longest rule
 # window (60 days) can be valid on the first trading day.
 BACKTEST_WARMUP_DAYS = 60
+# Backtest only: the share of each sale price lost to selling fees. A sale pays
+# out price x (1 - SELL_FEE_RATE); buys are unchanged. At the end of a window
+# the bot's unsold cards and the holding benchmark are both valued as if sold
+# at this fee, so the comparison is fair. 0 = free sales (the live rules and
+# the frozen backtest). The live trading step never uses it.
+SELL_FEE_RATE = 0.0
+# The rolling windows: this many 12-month windows, starting on the first
+# trading day and then on the same day of each following month.
+BACKTEST_ROLLING_WINDOWS = 20
 
 # --- Dashboard (milestone 6) -----------------------------------------------
 SITE_DIR = "site"

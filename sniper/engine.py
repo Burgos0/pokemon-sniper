@@ -7,7 +7,8 @@ A step on date D, given a PricePanel ending at D:
      price (flagged stale when older than VALUATION_CARRY_DAYS) and records the
      day in equity_history.
 Buys execute at the higher of D's market price and cheapest listing (nothing
-was for sale below the listing); sells execute at D's market price.
+was for sale below the listing); sells execute at D's market price, less
+`sell_fee` (a share of the price; 0 unless the backtest passes one).
 Re-running a processed date is a no-op.
 """
 import os
@@ -172,11 +173,14 @@ def exit_levels(buy, peak, held_days):
             "days_left": max(0, config.TIME_STOP_DAYS - held_days)}
 
 
-def run_step(conn, account, panel, ctx, meta, signals=None):
+def run_step(conn, account, panel, ctx, meta, signals=None, sell_fee=0.0):
     """
     Run one trading step for `account` on panel.as_of. Returns a summary dict.
     `signals` may be passed in (the backtest computes them once per day for all
-    accounts); otherwise they are computed from the panel.
+    accounts); otherwise they are computed from the panel. `sell_fee` is the
+    share of each sale price lost to fees: a sale pays price x (1 - sell_fee).
+    The sell rules still look at the market price. Only the backtest passes it
+    (config.SELL_FEE_RATE); the live step does not.
     """
     as_of = panel.as_of
     row = conn.execute("SELECT start_date, starting_cash, cash, last_date FROM accounts "
@@ -238,14 +242,17 @@ def run_step(conn, account, panel, ctx, meta, signals=None):
                     conn.execute("UPDATE positions SET peak_price = ? WHERE account = ? AND "
                                  "product_id = ? AND printing = ?", (peak, account, pid, printing))
                     continue
-                cash += price
+                proceeds = float(price) * (1 - sell_fee)
+                cash += proceeds
+                if sell_fee:
+                    detail += f"; fee {sell_fee:.0%}, paid out {proceeds:.2f}"
                 conn.execute(
                     "INSERT INTO trades (account, date, product_id, printing, card, set_name, side, "
                     "price, rule, reason, buy_date, buy_price, return_pct, hold_days) "
                     "VALUES (?, ?, ?, ?, ?, ?, 'sell', ?, ?, ?, ?, ?, ?, ?)",
                     (account, as_of, pid, printing, meta.card_name(pid), meta.set_name(pid),
                      float(price), rule, f"{reason}: {detail}", buy_date, buy_price,
-                     float(price / buy_price - 1), held_days))
+                     proceeds / buy_price - 1, held_days))
                 conn.execute("DELETE FROM positions WHERE account = ? AND product_id = ? "
                              "AND printing = ?", (account, pid, printing))
                 sold_today.add((pid, printing))
